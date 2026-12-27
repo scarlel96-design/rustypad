@@ -25,10 +25,17 @@ if (-not $Version) {
 $tag = "v$Version"
 
 if (-not $Repository) {
+    $remote = ''
+    $previousEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
     try {
         $remote = (& git remote get-url origin 2>$null)
-    } catch { $remote = '' }
-    if ($LASTEXITCODE -ne 0) { $remote = '' }
+        if ($LASTEXITCODE -ne 0) { $remote = '' }
+    } catch {
+        $remote = ''
+    } finally {
+        $ErrorActionPreference = $previousEap
+    }
     if ($remote -match 'github\.com[:/]([^/]+/[^/]+?)(\.git)?$') {
         $Repository = $Matches[1]
     }
@@ -134,19 +141,44 @@ try {
         Fail 'Файл .sha256 в релизе не совпадает с контрольной суммой архива.'
     }
 
-    # Check the archive shape too (top-level rustypad.exe, no nested folder).
+    # Check the archive contents too: only the four expected root files
+    # (LICENSE, README.md, THIRD_PARTY_NOTICES.md, rustypad.exe), no nested
+    # paths, extra/personal files, and rustypad.exe starts with the MZ header.
     Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $expectedZipNames = @('LICENSE', 'README.md', 'THIRD_PARTY_NOTICES.md', 'rustypad.exe') | Sort-Object
     $zip = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
     try {
-        $names = @($zip.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
+        $zipEntries = @($zip.Entries)
+        $names = @($zipEntries | ForEach-Object { $_.FullName.Replace('\', '/') })
+        $exeEntry = $zipEntries | Where-Object { $_.FullName.Replace('\', '/') -eq 'rustypad.exe' } | Select-Object -First 1
+        $exeMagic = $null
+        if ($exeEntry) {
+            $entryStream = $exeEntry.Open()
+            try {
+                $first = New-Object byte[] 2
+                $readBytes = $entryStream.Read($first, 0, 2)
+                if ($readBytes -eq 2) { $exeMagic = $first }
+            } finally {
+                $entryStream.Dispose()
+            }
+        }
     } finally {
         $zip.Dispose()
+    }
+    $nestedNames = @($names | Where-Object { $_ -match '[/\\]' })
+    if ($nestedNames.Count -gt 0) {
+        Fail ('В публичном архиве есть вложенные пути: ' + ($nestedNames -join ', ') + '. Ожидаются только файлы в корне архива.')
     }
     if ($names -notcontains 'rustypad.exe') {
         Fail 'В публичном архиве нет rustypad.exe в корне.'
     }
-    if (@($names | Where-Object { $_ -match '[/\\]' }).Count -gt 0) {
-        Fail 'В публичном архиве есть вложенные папки (ожидаются только файлы в корне).'
+    $zipDiff = @(Compare-Object -ReferenceObject $expectedZipNames -DifferenceObject ($names | Sort-Object))
+    if ($zipDiff.Count -gt 0) {
+        $zipDiffText = ($zipDiff | ForEach-Object { "$($_.InputObject) ($($_.SideIndicator))" }) -join ', '
+        Fail ('Состав публичного архива не совпадает с ожидаемым (ровно LICENSE, README.md, THIRD_PARTY_NOTICES.md, rustypad.exe). Отличия: ' + $zipDiffText + '; <= ожидался, но отсутствует, => лишний файл.')
+    }
+    if (-not $exeMagic -or $exeMagic[0] -ne 0x4D -or $exeMagic[1] -ne 0x5A) {
+        Fail 'Файл rustypad.exe в публичном архиве не похож на исполняемый файл Windows (нет сигнатуры MZ).'
     }
 
     $iconPath = Join-Path $tmp $iconName
@@ -239,8 +271,20 @@ try {
     New-Item -ItemType Directory -Path (Join-Path $patchDir 'b') -Force | Out-Null
     [System.IO.File]::WriteAllText((Join-Path $patchDir 'a\addons.json'), $raw, (New-Object System.Text.UTF8Encoding($false)))
     [System.IO.File]::WriteAllText((Join-Path $patchDir 'b\addons.json'), $newRaw, (New-Object System.Text.UTF8Encoding($false)))
-    $patchText = (& git -C $patchDir diff --no-index --no-prefix --unified=3 -- a/addons.json b/addons.json 2>$null) -join "`n"
-    if ($LASTEXITCODE -ne 1 -or -not $patchText) {
+    $patchText = ''
+    $gitDiffExit = -1
+    $previousEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $patchText = (& git -c core.autocrlf=false -C $patchDir diff --no-index --no-prefix --unified=3 -- a/addons.json b/addons.json 2>$null) -join "`n"
+        $gitDiffExit = $LASTEXITCODE
+    } catch {
+        $patchText = ''
+        $gitDiffExit = -1
+    } finally {
+        $ErrorActionPreference = $previousEap
+    }
+    if ($gitDiffExit -ne 1 -or -not $patchText) {
         Fail 'Не удалось сформировать универсальный патч addons.json через git diff.'
     }
     $removedLines = @($patchText -split "`n" | Where-Object { $_ -match '^-[^-]' })
