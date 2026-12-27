@@ -26,29 +26,79 @@ data-loss risk.
 
 ## Writing (`file_io::write_text_file` is the only allowed save path)
 
-- Destination folder must exist; verify `SaveExpectation` (`Absent`,
-  `ConfirmedOverwrite`, `Match(fingerprint)`) and writability before creating
-  temp and again just before rename; refuse directories and read-only targets.
-- Create a unique sibling temp file `.name.rustypad-<pid>-<attempt>.tmp` with
-  `create_new` (retry up to 100); `write_all` + `sync_all`; drop file; verify
-  expectation again; `fs::rename` atomically over target. On any failure remove
-  temp and leave target untouched.
+Current implementation (unreleased 0.2.0 working tree, 2026-12-28; the 0.1.0
+release used temp+rename only):
+
+- **Resolve first (`resolve_target`).** `std::path::absolute(logical)`, then
+  canonicalize the parent folder (follows intermediate symbolic links and
+  directory junctions) and follow the leaf symlink chain with
+  `symlink_metadata`/`read_link` up to `MAX_SYMLINK_HOPS = 64` (absolute and
+  relative targets; root-relative targets joined like Windows). Result:
+  resolved non-link path + `exists`. Missing parent → `ParentMissing`; access
+  denied → `PermissionDenied`; loop (Windows error 1921, Unix `ELOOP`) or >64
+  hops → `SymlinkLoop`; other → `SaveError::Io`. **The link itself is never
+  replaced or deleted** (except the old 0.1.0 release behavior).
+- **Checks run on the resolved target** while the logical path stays in
+  `document.path`, window title, dialogs and messages (e.g. `ReadOnly(logical)`).
+  `SaveExpectation`: `Absent` → `Conflict(Appeared)` if a target exists;
+  `ConfirmedOverwrite` → accepts existing file or dangling link; `Match(fp)` →
+  missing target `Conflict(DeletedExternally)`, directory `IsDirectory`,
+  retargeted resolved path `Conflict(Retargeted)` first (even with identical
+  content/len/mtime), then changed len/mtime/SHA-256 `Conflict(ModifiedExternally)`.
+  Directories/read-only targets are refused.
+- **Temp:** unique sibling `.name.rustypad-<pid>-<attempt>.tmp` in the resolved
+  target's folder with `create_new` (retry to 100), `write_all` + `sync_all`,
+  drop handle. Verify expectation again; if the resolved path changed →
+  `Conflict(Retargeted)`.
+- **Replace:** on Windows, if the resolved target exists →
+  `ReplaceFileW(resolved, temp, null, 0, null, null)` (flags 0: no
+  `REPLACEFILE_WRITE_THROUGH`, no `IGNORE_*`; no backup name; same folder meets
+  the same-volume requirement). If the target is absent (new file, dangling
+  link whose target folder exists) or non-Windows → `fs::rename(temp, target)`.
+  Preserved locally verified: creation time, DACL, ADS, hidden attribute (and
+  per Windows docs short name/object ID/encryption/compression, but do not
+  claim EFS/owner/SACL). Hard links are broken by `ReplaceFileW` (other
+  hard-link names keep old content). `DiskFingerprint` records
+  `resolved_target: Option<PathBuf>` and the post-save checksum/length.
+- **Error mapping:** `ReplaceFileW` Win32 2 → `Conflict(DeletedExternally)`
+  (not `ParentMissing`), 5/32/33 → `PermissionDenied`, 1175 →
+  `ReplaceRemoveFailed`, 1176 → `ReplaceMoveFailed`, 1177 → `ReplaceIncomplete`,
+  other → `Io`. 1175/1176/1177 **keep the temp file**
+  (`keeps_temporary_file`) because the message tells the user where the new
+  text is; the EN/RU messages state the honest possible states (1175 both names
+  kept; 1176 temp holds new text, original may be missing or old because no
+  backup was requested; 1177 old file renamed to an unknown name in the same
+  folder, temp holds new text). The `Replace*` errors store the temp path
+  normalized by `display_path` (no `\\?\` / `\\?\UNC\` verbatim prefix) and the
+  wording says "temporary file"/"во временном файле" (no "next to it"/"рядом").
+  Other failures remove the temp and leave the target untouched.
 - Never write directly/truncate the destination, never silently overwrite an
-  externally changed/deleted/replaced file; UI uses conflict dialog
-  (`Cancel` / `Reload from Disk` / `Overwrite Anyway`) and unsaved prompts.
-- Save As relies on Windows' own overwrite prompt for an existing chosen path.
-- Documented limits (deferred by design, do not silently "fix" without a
-  dedicated task):
-  - atomic replace does not preserve NTFS ACLs/ADS/hidden attributes/hard links
-    and may drop file-level EFS encryption; read-only targets refused; EFS
-    detection is not implemented; it also replaces a symbolic link itself
-    instead of writing the link target (external-change/read-only checks use
-    `symlink_metadata`, read follows links). Maintainer-requested fix (resolve
-    symlink, update target, `ReplaceFileW` for existing files to preserve
-    permissions/DACL/ADS/hidden/creation time, regression tests) is planned for
-    0.2.0 and **not implemented**; do not silently change save behavior;
-  - orphaned sibling save temp files can remain after a crash before rename and
-    may hold the newest bytes — they are left in place rather than auto-deleted;
+  externally changed/deleted/retargeted file; UI conflict dialog:
+  `ModifiedExternally` (`Cancel` / `Reload from Disk` / `Overwrite Anyway`),
+  `DeletedExternally` (`Cancel` / `Save Again`), `Appeared` (`Cancel` /
+  `Overwrite`), `Retargeted` (**only `Cancel` + `Reload from Disk`**; own
+  title/message EN+RU; states rustypad did not write to the new target).
+- `same_file_path` (public) / `same_resolved_path`: resolve links first, then
+  compare exact equality; for existing paths compare exact `fs::canonicalize`
+  results (canonicalize returns on-disk case and the long name instead of an
+  8.3 alias, so distinct files in case-sensitive Windows folders stay
+  distinct); if exactly one path exists they are different; only when both
+  paths are missing or cannot be canonicalized does an ASCII-case-insensitive
+  lexical comparison apply (best-effort). If link resolution itself fails,
+  `same_file_path` falls back to absolute lexical paths.
+- Save As relies on Windows' own overwrite prompt for an existing chosen path
+  (`FOS_OVERWRITEPROMPT`).
+- Documented limits (do not silently "fix" without a dedicated task):
+  - a link swap between the final resolution re-check and `ReplaceFileW` is a
+    best-effort race (no handle-relative NT API); Windows `ReplaceFileW`
+    requires the replacement on the same volume, met because the temp is
+    created in the target folder;
+  - EFS detection is not implemented; EFS/encryption/compression/owner/SACL
+    preservation is not claimed or verified; hard links are broken (by design
+    of `ReplaceFileW`, documented and tested);
+  - orphaned sibling save temp files can remain after a crash before replace
+    and may hold the newest bytes; they are kept deliberately on 1175–1177 and
+    left in place rather than auto-deleted;
   - saves are not capped at the 16 MiB read limit (refusing Save could block
     saving an open document and risk loss);
   - external changes are detected on save (not live-watched).
@@ -150,9 +200,22 @@ data-loss risk.
 - Changes here need unit/integration tests with temp directories (never real
   user documents): encoding/BOM, CRLF/LF, binary/oversize refusal, conflict
   detection, read-only/dir errors, atomic failure leaves target untouched,
-  recovery roundtrip/identity/corruption/handoff/stale-temp/multi-instance
-  (`tests/recovery.rs`, 16 integration tests with real child processes; unit
-  tests in `src/recovery.rs` and `src/i18n.rs`).
+  junction folder following, hard-link alias behavior, Windows `ReplaceFileW`
+  preservation (hidden/ADS/DACL/creation time), symlink target/relative-chain
+  save, cross-folder symlink save (target updated, no temp debris in the link
+  folder, plus Save As over it), Save As over a symlink, retargeted-link
+  conflict, read-only target behind a link, dangling-link policy, symlink
+  loop, `ReplaceFileW` error mapping + kept temp + `display_path`
+  verbatim-prefix stripping, recovery roundtrip/identity/corruption/handoff/
+  stale-temp/multi-instance (`tests/file_io.rs` 29 integration tests;
+  `tests/recovery.rs` 16 integration tests with real child processes; unit
+  tests in `src/file_io.rs`, `src/recovery.rs` and `src/i18n.rs`). **8
+  file-symlink tests skip their bodies on a non-admin machine without Developer
+  Mode** (Windows error 1314; explicit `SKIP`; they fail instead of skipping
+  when `CI`/`GITHUB_ACTIONS` is set) — never report them as verified locally;
+  run on CI or a symlink-capable (Developer Mode/elevated) machine. Full
+  `check.bat` passed on 2026-12-28 with 128 tests (77 unit + 29 `file_io` + 16
+  `recovery` + 6 `startup`); reviewer APPROVE (no BLOCKER/HIGH/MEDIUM).
 - `test-recovery-e2e.bat` (`scripts/test-recovery-e2e.ps1`) is the automated
   real-process check (Win32 window messages, isolated temp config,
   `E2E_RECOVERY_OK`) — requires an interactive desktop, not in `check.bat`/CI,

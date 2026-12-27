@@ -574,11 +574,31 @@ CI/tag release and public HTTPS RustyFiles install verification.
   upstream `addons.json` as a community add-on marked experimental (24th of 25
   entries at verified `main` `b7be8850`, last `dockplay`; maintainer commit
   `471d0a4c` reformatted spacing/apostrophes only). `docs/ADDON_SUBMISSION.md`
-  is the historical 0.1.0 PR record. 0.2.0 work may begin per owner instruction
-  and is planned only: RustyFiles-style file dialogs (COM
-  `IFileOpenDialog`/`IFileSaveDialog`), maintainer-requested save safety
-  (symlink resolution, `ReplaceFileW`, regression tests), next catalog update
-  (replace the existing entry, new VirusTotal link, PR title style). Remaining
-  manual checks: full interactive `test-addon-lifecycle.bat`, DPI 125/150%,
-  physical Cyrillic/IME, forced GPU/old-Windows fallback, full
-  appearance-control click-through, second public release update, ARM64.
+  is the historical 0.1.0 PR record.
+- **0.2.0 working tree (2026-12-28, uncommitted on base HEAD `d674dd6`; version
+  still 0.1.0):** blocks A and B are implemented and locally verified —
+  RustyFiles-style COM `IFileOpenDialog`/`IFileSaveDialog` dialogs with
+  `use_default_picker_session` clearing inherited RustyFiles instance env vars
+  (8 live dialog scenarios passed; RustyFiles picker when its per-user hook is
+  enabled; not a documented add-on API); symlink/junction-aware saving with
+  `ReplaceFileW` (creation time/DACL/ADS/hidden verified locally; hard links
+  broken; retarget conflict; error mapping 1175–1177; temp path shown without
+  the `\\?\` prefix; existing paths compared by canonical final path). Full
+  `check.bat` (`RUSTYPAD_NO_PAUSE=1`) passed on 2026-12-28: fmt/check/clippy,
+  tests (128 passed: 77 unit + 29 `file_io` + 16 `recovery` + 6 `startup`,
+  including a cross-folder symlink test), debug + release builds, `cargo audit`
+  0.23.0 exit 0 (2 allowed warnings). 8 file-symlink tests skipped on this
+  non-admin machine (error 1314; they fail instead of skipping under
+  `CI`/`GITHUB_ACTIONS`) and still need a CI/symlink-capable run. Independent
+  reviewer verdict: APPROVE (no BLOCKER/HIGH/MEDIUM); LOW fixes applied;
+  residual risk: symlink tests could not execute locally. Fresh upstream check
+  2026-12-27 21:48–21:51 UTC:
+  `main` identical to `b7be8850`, docs/releases unchanged, no contract change.
+  Still pending: commit, version bump/tag/release, catalog update tooling
+  (replace the existing entry), new VirusTotal link and PR title style,
+  "Everyday comfort" features, optional `locales`, real version-to-version
+  update, owner manual checks. Remaining manual checks: full interactive
+  `test-addon-lifecycle.bat`, DPI 125/150%, physical Cyrillic/IME, forced
+  GPU/old-Windows fallback, full appearance-control click-through, second
+  public release update, ARM64; for 0.2.0 also RustyFiles-not-running picker,
+  file selection in the picker, isolated stand and lifecycle.

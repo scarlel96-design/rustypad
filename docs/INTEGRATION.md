@@ -54,6 +54,14 @@ claim partnership with or endorsement by the RustyFiles author.
   settings-search fix); no dialog env var or API was added. Releases unchanged
   (`v1.3.4` stable, `v1.3.5-beta.2` prerelease); `rf-gpui` pin unchanged.
   Installed main RustyFiles was observed as `1.3.5-nightly.20261227.ga6a400d`.
+- **Fresh check for 0.2.0 dialog work (2026-12-27 21:48–21:51 UTC,
+  upstream-guardian):** `main` was still
+  `b7be8850e69ed6e1def58d20178dfd16e7b3a38d` (zero commits since the
+  21:25–21:33 UTC check); `docs/addons.md` unchanged since `52ab3c6c`;
+  releases unchanged (`v1.3.4` stable, `v1.3.5-beta.2` prerelease); no add-on
+  contract or dialog API changes; no mandatory adaptation. The picker hook
+  behavior was re-confirmed in source (`crates/rf-dialog`, `dialog_reg.rs`,
+  `picker.rs`).
 - Workspace version in `Cargo.toml`: `1.3.5-beta.2`; license MIT, Copyright (c)
   2026 Özer Güzel (gelenmedya).
 - Primary upstream references at that commit:
@@ -194,10 +202,10 @@ Upstream facts verified in source:
   dialogs `IFileOpenDialog`/`IFileSaveDialog` (for example through the `windows`
   crate or GPUI's `cx.prompt_for_paths`/`prompt_for_new_path`;
   `gpui_platform_windows` 0.3.0 uses those COM classes).
-- rustypad 0.1.0 (`src/file_dialog.rs`) uses the legacy
+- rustypad 0.1.0 (`src/file_dialog.rs`) used the legacy
   `GetOpenFileNameW`/`GetSaveFileNameW` (`comdlg32`, `windows` crate
   `Win32::UI::Controls::Dialogs`), which the hook does **not** intercept — hence
-  the standard Windows dialog. Other community add-ons that use GPUI
+  the standard Windows dialog in 0.1.0. Other community add-ons that use GPUI
   `prompt_for_paths`/`prompt_for_new_path` get the RustyFiles picker (RustyNotes
   `nilcasane/rustynotes`, whose README notes it; Quick Share
   `ilryz/rfquickshare` uses `cx.prompt_for_paths`). RustyNotes clears
@@ -208,17 +216,43 @@ Upstream facts verified in source:
   are **not merged**; they are about steering the standard Windows dialog's
   folder, not replacing it, and are not an add-on API.
 
-**Planned 0.2.0 fix (not implemented):** switch `src/file_dialog.rs` to COM
-`IFileOpenDialog`/`IFileSaveDialog` (STA thread, owner HWND, localized
-title/filter, initial name/folder, overwrite prompt; likely
-`Win32_UI_Shell_Common` feature; no new dependencies). RustyFiles' picker then
-appears when the user's RustyFiles integration is enabled, and the modern
-Windows dialog otherwise. Needs interactive verification: hook ON/OFF,
-RustyFiles running/not running, isolated-stand env caveat, Russian UI, and an
-isolated RustyFiles stand check. An earlier rustypad note claiming `IFileDialog`
-was blocked on the development Windows 11 build / before creating a window is
-likely a test-harness artifact (the picker opens in a separate RustyFiles
-process) and is to be re-verified; it is no longer treated as a hard blocker.
+**Implemented in the uncommitted 0.2.0 working tree (2026-12-28):**
+`src/file_dialog.rs` now uses COM `IFileOpenDialog`/`IFileSaveDialog` on a
+dedicated STA thread with the rustypad owner HWND, localized title/filters,
+initial folder/name, overwrite prompt and single-file selection. The `windows`
+crate uses `Win32_UI_Shell_Common` (for `COMDLG_FILTERSPEC`); no new
+dependencies (`windows` stays 0.62.2, `Cargo.lock` unchanged). `app::run` now
+calls `file_dialog::use_default_picker_session` once before any threads start;
+it removes `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE` and
+`RUSTYFILES_MULTI_INSTANCE` from rustypad's own environment (adopting the
+RustyNotes approach so the hook-spawned picker reaches the normal RustyFiles
+session) and leaves `RUSTYFILES_LOOK` untouched. The picker appears when the
+user's RustyFiles integration is enabled; the modern Windows dialog otherwise.
+This integration is still **not a documented add-on API**.
+
+Live verification (2026-12-28, isolated `RUSTYPAD_CONFIG_DIR`, evidence
+screenshots in ignored `.agent/reports/live-dialog-*.png`): 8 scenarios passed
+— hook ON Open EN/RU + Save As EN opened the RustyFiles picker in the running
+RustyFiles session (new GPUI window in the RustyFiles PID); hook OFF via
+`RUSTYFILES_WINDOWS_DIALOG=1` (Open EN/RU, Save As EN), `RUSTYFILES_DIALOG_OFF=1`
+Open, and with `RUSTYFILES_CONFIG_DIR`/`RUSTYFILES_INSTANCE`/
+`RUSTYFILES_MULTI_INSTANCE` set, showed a standard modern Windows `#32770`
+dialog in rustypad or still reached the normal RustyFiles session. In every
+scenario the rustypad owner window was disabled while modal, Escape closed the
+dialog, the owner was re-enabled and the app stayed alive. Through the
+RustyFiles picker, Save As to `copy.txt` wrote `xhello` and retitled to
+`copy.txt - rustypad`; overwriting existing `note.txt` required the overwrite
+prompt and a second Enter. Screenshots confirm the picker File name box with
+`Untitled.txt`/All files and the localized Russian filter `Текстовые файлы
+(...)` and Russian Open title `Открыть`.
+
+Not yet tested live: RustyFiles not running (the picker-only `--pick` process),
+selecting an existing file through the RustyFiles picker (an automated click
+attempt did not select; remains manual), the real isolated `test-addon.bat`
+stand and the full lifecycle flow. An earlier note claiming `IFileDialog` was
+blocked on the development Windows 11 build / before creating a window was a
+test-harness artifact (the picker opens in a separate RustyFiles process); the
+dialogs open and work.
 
 ## 4. `look.json` contract implemented
 
@@ -300,42 +334,92 @@ Settings menu after a local override. rustypad never writes `look.json`.
   `RUSTYPAD_CONFIG_DIR` redirects both settings and recovery for tests.
 - Filesystem operations: reads the opened document, settings, look.json,
   recovery snapshots, Windows accent registry value (read-only), writes settings,
-  recovery snapshots, atomic save temp file + target rename. Nothing is written
-  inside the add-on folder; no files outside these locations are modified.
+  recovery snapshots, atomic save temp file + target update (rename for new
+  files; `ReplaceFileW` for an existing Windows target; symbolic links and
+  junctions are resolved first and the link target is updated). Nothing is
+  written inside the add-on folder; no files outside these locations are
+  modified.
 - Registry: read-only DWM accent and Windows build number (`HKLM` CurrentVersion),
   and read-only UI language API. No registry writes, no autostart entries, no
   scheduled tasks, no services, no file associations, no admin requests.
 - Network: **none** in rustypad (no HTTP client dependency, no updater, no
   telemetry). RustyFiles itself handles catalog/download/updates.
-- Other processes: none started/modified by rustypad (native file dialogs run
-  in-process on an STA thread; `rf-glass` attaches to its own window only).
+- Other processes: none started/modified by rustypad (native COM file dialogs
+  run in-process on an STA thread; `rf-glass` attaches to its own window only;
+  the optional RustyFiles picker is opened by RustyFiles' own per-user COM hook,
+  not by a rustypad process). At startup rustypad removes inherited
+  `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE` and
+  `RUSTYFILES_MULTI_INSTANCE` from its own process environment (leaving
+  `RUSTYFILES_LOOK`) so that picker reaches the normal RustyFiles session.
 - Uninstall argument: not needed and not implemented because rustypad changes
   nothing outside its own settings/recovery; `docs/addons.md` only asks for
   `uninstall` when something outside its own folder/settings is changed.
 
-### Save safety follow-up (maintainer request, planned 0.2.0, not implemented)
+### Save safety (maintainer request; implemented in the uncommitted 0.2.0 working tree, 2026-12-28)
 
-- Current 0.1.0 `write_text_file` writes a sibling temp file (`create_new`,
-  `write_all`, `sync_all`) then `fs::rename(&temp_path, path)`. On Windows this
-  replaces a symbolic link itself (the target keeps its old content) and loses
-  hand-set permissions, NTFS ACLs/DACL, hidden attribute, ADS and creation time.
-  External-change/read-only checks use `symlink_metadata` (link, not target);
-  reading follows links. Verified in a temp experiment: `ReplaceFileW`
-  preserves DACL/ADS/hidden/creation time.
+- Historical 0.1.0 behavior: `write_text_file` wrote a sibling temp file
+  (`create_new`, `write_all`, `sync_all`) and called
+  `fs::rename(&temp_path, path)`. On Windows that replaced a symbolic link
+  itself (the target kept its old content) and lost hand-set permissions, NTFS
+  ACLs/DACL, hidden attribute, ADS and creation time; external-change/read-only
+  checks used `symlink_metadata` (the link, not its target), while reading
+  followed links.
 - Maintainer request (PR #7018): resolve the link first and use `ReplaceFileW`
-  for an existing file; the owner committed to addressing this in the next
-  release with regression tests.
-- Planning facts: `windows` crate 0.62.2 `ReplaceFileW` signature verified;
-  `Win32_Storage_FileSystem` is currently enabled only transitively (add it
-  explicitly for `ReplaceFileW`; no `Cargo.lock` change); `ReplaceFileW`
-  preserves by default, destination must exist (error 2 otherwise), read-only
-  target errors 5, errors 1175/1176/1177 need explicit handling;
-  `REPLACEFILE_WRITE_THROUGH` is documented as unsupported. Resolution via
-  `fs::canonicalize` (follows chains, returns a `\\?\` path, fails on dangling
-  links) or handle APIs; a dangling-link policy is needed; keep the user-visible
-  logical path; verify external-change/read-only checks against the resolved
-  target; regression tests for symlink target update, preserved
-  permissions/ACLs, read-only and dangling links.
+  for an existing file, with regression tests. Implemented in the uncommitted
+  working tree (not yet released): `resolve_target` canonicalizes the parent
+  folder (following intermediate links/junctions), then follows the leaf
+  symlink chain via `read_link`/`symlink_metadata` up to 64 hops (absolute and
+  relative targets; root-relative handled by `Path::join`), updating the
+  resolved target in place and never replacing/deleting the link. Existing
+  Windows targets are replaced with `ReplaceFileW(resolved, temp, null, 0,
+  null, null)` (temp closed first and created in the target folder; flags 0 —
+  no `REPLACEFILE_WRITE_THROUGH`, no `IGNORE_*`). New/absent targets and
+  non-Windows still use the sibling temp + rename. `Win32_Storage_FileSystem`
+  is now an explicit feature (also `Win32_UI_Shell_Common`, `Win32_Security`,
+  `Win32_Security_Authorization` for the dialog/DACL test; `windows` 0.62.2
+  unchanged, `Cargo.lock` unchanged, no new crates).
+- Preserved (verified locally by the Windows integration test): creation time,
+  DACL, alternate data streams, hidden attributes. Hard links are broken by
+  `ReplaceFileW` (other hard-link aliases keep old content; tested and
+  documented). EFS/encryption/compression/owner/SACL preservation is **not**
+  claimed or verified; EFS detection is still not implemented.
+- Policy and errors: `DiskFingerprint` gained `resolved_target`; a retargeted
+  link (even with identical content/length/mtime) is the new
+  `ConflictKind::Retargeted` with its own EN/RU dialog (Cancel + Reload from
+  Disk only; no overwrite; "did not write to the new target"). Checks run on
+  the resolved target while the logical path stays in the document path, title
+  and messages. Dangling leaf links are kept and saving through one
+  (`Absent`/`ConfirmedOverwrite`) creates the target if its folder exists;
+  `Match` with a missing target → `Conflict(DeletedExternally)`; missing target
+  folder → `ParentMissing`; link loops → `SaveError::SymlinkLoop`; read-only
+  target through a link → `SaveError::ReadOnly` with the logical path.
+  Resolution is repeated just before replacing; a mismatch → `Retargeted`.
+  `ReplaceFileW` errors: Win32 2 → `Conflict(DeletedExternally)` (not
+  `ParentMissing`), 5/32/33 → `PermissionDenied`, 1175 → `ReplaceRemoveFailed`,
+  1176 → `ReplaceMoveFailed`, 1177 → `ReplaceIncomplete`, other → `Io`;
+  1175/1176/1177 keep the temp (`keeps_temporary_file`) with honest EN/RU
+  messages (temp path shown without the `\\?\`/`\\?\UNC\` verbatim prefix via
+  `display_path`; wording "temporary file"/"во временном файле"), other
+  failures remove the temp. Best-effort note: a link swap between the final
+  re-check and `ReplaceFileW` is still a race (no handle-relative NT API);
+  `same_file_path` resolves links, compares existing paths by exact
+  `fs::canonicalize` result (on-disk case and long name instead of 8.3 alias;
+  distinct files in case-sensitive folders stay distinct), treats differing
+  existence as different, and falls back to ASCII-case-insensitive comparison
+  only when both paths are missing or cannot be canonicalized.
+- Tests: full `check.bat` (`RUSTYPAD_NO_PAUSE=1`) passed on 2026-12-28
+  (fmt/check/clippy/tests/debug + release build/`cargo audit` 0.23.0 exit 0
+  with two allowed warnings): **128 tests** (77 unit + 29 `file_io` + 16
+  `recovery` + 6 `startup`); 8 file-symlink tests skipped on this non-admin
+  machine (Windows error 1314; explicit `SKIP`, and they fail instead of
+  skipping when `CI`/`GITHUB_ACTIONS` is set), including the new cross-folder
+  symlink test (link in one folder → target in another; no temp debris beside
+  the link; Save As over it). Symlink regression coverage still needs CI or a
+  symlink-capable (Developer Mode/elevated) machine. Junction, hard-link and
+  `ReplaceFileW` metadata tests ran and passed locally. Independent reviewer
+  verdict: APPROVE (no BLOCKER/HIGH/MEDIUM); LOW fixes applied; residual risk:
+  symlink tests could not execute locally. Details:
+  `docs/PROJECT_STATUS.md` "0.2.0 work in progress".
 
 ## 7. Packaging, CI and catalog
 

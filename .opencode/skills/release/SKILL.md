@@ -38,10 +38,21 @@ publication questions. Read `docs/RELEASE.md`, `docs/PROJECT_STATUS.md`,
   commit `471d0a4c` reformatted only whitespace (6→2 spaces) and apostrophe
   escaping; parsed JSON identical. `docs/ADDON_SUBMISSION.md` is now the
   historical 0.1.0 record. Version-to-version update from a second public
-  release remains untested (local same-bytes simulation only); 0.2.0 is
-  planned, not implemented.
+  release remains untested (local same-bytes simulation only). 0.2.0 is in
+  progress in the uncommitted working tree (2026-12-28): COM file dialogs and
+  symlink-aware/`ReplaceFileW` save safety are implemented and locally tested
+  (full `check.bat` passed; 128 tests; 8 file-symlink tests skipped on the
+  non-admin machine, error 1314; reviewer APPROVE, no BLOCKER/HIGH/MEDIUM);
+  version is still 0.1.0 and no 0.2.0 release/tag/catalog update exists.
 
-## Updating the listed add-on for a new version (e.g. 0.2.0; not implemented)
+## Updating the listed add-on for a new version (e.g. 0.2.0; not done yet)
+
+Status 2026-12-28: the 0.2.0 dialog and save-safety changes are implemented in
+the uncommitted working tree (base HEAD `d674dd6`); full `check.bat` passed
+locally and reviewer verdict was APPROVE (no BLOCKER/HIGH/MEDIUM). Run the 8
+file-symlink tests on CI or a symlink-capable machine first, commit, then do
+the steps below. `Cargo.toml` is still `0.1.0`; `prepare-addon-entry.ps1` still
+appends.
 
 - Bump version in `Cargo.toml`, commit on `main` (owner pushes), tag `vX.Y.Z`,
   let tag-triggered `release.yml` build/publish the new ZIP/assets (never
@@ -65,7 +76,10 @@ publication questions. Read `docs/RELEASE.md`, `docs/PROJECT_STATUS.md`,
   an isolated stand (still untested). Maintainer feedback also requests save
   safety in the next release (resolve symlinks, `ReplaceFileW` to preserve
   permissions, regression tests); RustyFiles-style file dialogs (COM
-  `IFileDialog`) are also a known 0.1.0 gap. Both are planned 0.2.0 work.
+  `IFileDialog`) were a known 0.1.0 gap. Both are implemented in the uncommitted
+  0.2.0 working tree (2026-12-28) with local tests and live dialog checks; not
+  yet released/cataloged, and the 8 file-symlink tests skipped on the non-admin
+  machine (error 1314) still need a CI/symlink-capable run.
 
 Never use a local build hash/size or simulation as official CI provenance.
 
@@ -223,8 +237,10 @@ Never use a local build hash/size or simulation as official CI provenance.
   `release-metadata.json`). The earlier publish draft-URL check bug was fixed
   (`3d5cb91`) and confirmed live. Old pre-clean runs (`52118822362`/
   `52118855807`) are historical only, not provenance. Post-tag local commits on
-  `main` (`0635357`, `073a5c4`, `2f50c1d` and later docs) are not in the 0.1.0
-  archive; local `main` = `2f50c1d` is 3 commits ahead of `origin` (not pushed).
+  `main` (`0635357`, `073a5c4`, `2f50c1d`, `d674dd6` and the uncommitted 0.2.0
+  working tree) are not in the 0.1.0 archive; at the 0.1.0 release local `main`
+  (`2f50c1d`) was 3 commits ahead of `origin` (now `d674dd6`, 4 ahead; not
+  pushed).
   Controls at `073a5c4`: fmt/clippy/tests (115 passed) exit 0; script PS 5.1 +
   pwsh 7.7.1 AST parse OK (18,472 B, UTF-8 BOM, 311 CRLF); `git diff --check`
   clean; reviewer delta review APPROVE (only stale docs facts flagged).
@@ -279,28 +295,50 @@ The owner alone pushes commits/tags, creates repos and releases, runs
 direct commands (35 hard denies), but shell is not a full sandbox: instructions
 and owner control are also required. Never claim binaries are code-signed.
 
-## Current dependency/audit facts (2026-12-27)
+## Current dependency/audit facts (2026-12-27/28)
 
 - Rust 1.100.0 pinned; GPUI 0.3.0 / gpui_platform 0.3.0 / gpui-component 1.1.0
   / windows 0.62.2; `rf-glass` pinned to RustyFiles rev `d8a815d...`.
+- 0.2.0 working tree (2026-12-28): `windows` features are `Win32_Foundation`,
+  `Win32_Globalization`, `Win32_Graphics_Dwm`, `Win32_Security`,
+  `Win32_Security_Authorization` (DACL test), `Win32_System_Com`,
+  `Win32_System_Registry`, `Win32_Storage_FileSystem`, `Win32_System_Threading`,
+  `Win32_UI_Shell`, `Win32_UI_Shell_Common`; `Win32_UI_Controls_Dialogs`
+  removed. `windows` stays 0.62.2; `Cargo.lock` unchanged; no new crates.
 - `cargo audit` (pinned cargo-audit 0.23.0): no known vulnerabilities; two
   unmaintained transitive crate warnings (`paste 1.0.15`, `ttf-parser 0.25.1`)
   with no fixed versions; do not auto-upgrade the whole dependency tree.
-- Upstream fresh check 2026-12-27 (21:25–21:33 UTC; previous full audit
-  ~15:40 UTC): RustyFiles `main`
-  `b7be8850e69ed6e1def58d20178dfd16e7b3a38d` (2026-12-27T21:26:12Z; 187 commits
-  ahead of `fc08c41`), `addons.json` **25 entries**, `rustypad` 24th (0.1.0,
-  community, experimental), last `dockplay`; `docs/addons.md` unchanged since
-  `52ab3c6c` (optional `locales`; rules 1–7 unchanged; VirusTotal requirement
-  lines 36–38; PR title style ~line 166 "MyAddon in the add-on list is 0.2.0");
-  contract paths unchanged (`addons_page.rs` only a 3-line hypersnip
-  settings-search fix; launch args/`RUSTYFILES_LOOK` only, no dialog env
-  var/API); `rf-gpui` pin unchanged; `rf-glass` engine.rs +63/-7 since
-  `11c2033` (no public API change; keep pin `d8a815d`); releases unchanged
-  (`v1.3.4` stable, `v1.3.5-beta.2` prerelease; workspace `1.3.5-beta.2`);
-  installed main RustyFiles observed as `1.3.5-nightly.20261227.ga6a400d`
-  (isolated test copy `20261225.g71619f2`). No mandatory adaptation for 0.1.0;
-  no dependency update. See `docs/UPSTREAM_TRACKING.md` and
-  `docs/INTEGRATION.md` §3.1 (RustyFiles picker via per-user COM
-  `IFileOpenDialog`/`IFileSaveDialog`; 0.1.0 legacy `comdlg32` is not
-  intercepted; planned 0.2.0 switch).
+  Re-confirmed on the 0.2.0 working tree in the full `check.bat` run on
+  2026-12-28: exit 0, same two allowed warnings.
+- Upstream fresh check 2026-12-27 (21:48–21:51 UTC: `main` identical to
+  `b7be8850e69ed6e1def58d20178dfd16e7b3a38d`, zero commits since the
+  21:25–21:33 UTC check; `docs/addons.md` unchanged since `52ab3c6c`;
+  releases unchanged; no contract/dialog API change; no mandatory adaptation;
+  picker hook behavior re-confirmed in source). Earlier 21:25–21:33 UTC check
+  (187 commits ahead of `fc08c41`, `addons.json` **25 entries**, `rustypad`
+  24th (0.1.0, community, experimental), last `dockplay`; `docs/addons.md`
+  unchanged since `52ab3c6c` — optional `locales`; rules 1–7 unchanged;
+  VirusTotal requirement lines 36–38; PR title style ~line 166 "MyAddon in the
+  add-on list is 0.2.0"). Contract paths unchanged (`addons_page.rs` only a
+  3-line hypersnip settings-search fix; launch args/`RUSTYFILES_LOOK` only, no
+  documented dialog env var/API); `rf-gpui` pin unchanged; `rf-glass`
+  engine.rs +63/-7 since `11c2033` (no public API change; keep pin `d8a815d`);
+  releases unchanged (`v1.3.4` stable, `v1.3.5-beta.2` prerelease; workspace
+  `1.3.5-beta.2`); installed main RustyFiles observed as
+  `1.3.5-nightly.20261227.ga6a400d` (isolated test copy
+  `20261225.g71619f2`). See `docs/UPSTREAM_TRACKING.md` and
+  `docs/INTEGRATION.md` §3.1: RustyFiles picker via per-user COM
+  `IFileOpenDialog`/`IFileSaveDialog` (not an add-on API); 0.1.0 legacy
+  `comdlg32` was not intercepted; the uncommitted 0.2.0 working tree uses the
+  COM dialogs, clears inherited `RUSTYFILES_CONFIG_DIR`/`RUSTYFILES_INSTANCE`/
+  `RUSTYFILES_MULTI_INSTANCE` at startup (leaves `RUSTYFILES_LOOK`), and passed
+  8 live dialog scenarios on 2026-12-28.
+- Local test suite in the 0.2.0 working tree (2026-12-28): full `check.bat`
+  (`RUSTYPAD_NO_PAUSE=1`) passed (fmt/check/clippy/tests/debug+release
+  builds/`cargo audit` 0.23.0 exit 0 with two allowed warnings); 128 passed
+  (77 unit + 29 `file_io` + 16 `recovery` + 6 `startup`), with **8 file-symlink
+  tests skipped locally** (non-admin, Windows error 1314; explicit `SKIP`;
+  they fail instead of skipping under `CI`/`GITHUB_ACTIONS`). Run them on CI
+  or a Developer Mode/elevated machine before release. Independent reviewer
+  verdict: APPROVE (no BLOCKER/HIGH/MEDIUM); LOW fixes applied; residual risk:
+  symlink tests could not execute locally.

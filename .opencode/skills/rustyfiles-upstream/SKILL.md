@@ -9,9 +9,16 @@ Use before integration, look/theme/material, CLI, packaging, catalog or release
 work. The detailed researched state lives in `docs/INTEGRATION.md`,
 `docs/UPSTREAM_TRACKING.md` and `docs/ADDON_COMPLIANCE.md`.
 
-## Verified baseline (fresh check 2026-12-27 21:25–21:33 UTC; previous full audit ~15:40 UTC)
+## Verified baseline (fresh check 2026-12-27 21:48–21:51 UTC; earlier checks 21:25–21:33 UTC and previous full audit ~15:40 UTC)
 
 - Repository: <https://github.com/gelenmedya/rustyfiles> (`main`).
+- **Latest fresh check (2026-12-27 21:48–21:51 UTC, for 0.2.0 dialog work):**
+  `main` was **identical** to `b7be8850e69ed6e1def58d20178dfd16e7b3a38d`
+  (zero commits since the 21:25–21:33 UTC check); `docs/addons.md` unchanged
+  since `52ab3c6cf3e7badd11a17d3c54483bbd83ff5f72`; releases unchanged
+  (`v1.3.4` stable, `v1.3.5-beta.2` prerelease); no add-on contract or dialog
+  API changes; no mandatory adaptation; picker hook behavior re-confirmed in
+  source.
 - **Freshly verified `main`:** `b7be8850e69ed6e1def58d20178dfd16e7b3a38d`
   (2026-12-27T21:26:12Z; `main` moved during the check from `471d0a4c`
   (21:03:35Z) through `64eaca6e`). **187 commits ahead** of the `fc08c41`
@@ -59,10 +66,14 @@ work. The detailed researched state lives in `docs/INTEGRATION.md`,
   scan showed no detections). For the next version: resolve symbolic links
   before saving (update the link target, don't replace the link) and preserve
   hand-set permissions (`ReplaceFileW` for existing files), with regression
-  tests (owner committed). Next catalog update: change `version`, release link,
-  SHA-256 and size in the entry; put the new VirusTotal link in the PR; PR
-  title style per `docs/addons.md`. Discord invite (owner-only optional; agents
-  do not contact).
+  tests (owner committed). Both items are **implemented in the uncommitted
+  0.2.0 working tree (2026-12-28, unreleased; version still 0.1.0; full
+  `check.bat` passed with 128 tests; 8 file-symlink tests skipped on the
+  non-admin machine — see `docs/PROJECT_STATUS.md`)**. Next catalog update
+  still pending: change
+  `version`, release link, SHA-256 and size in the entry; put the new
+  VirusTotal link in the PR; PR title style per `docs/addons.md`. Discord
+  invite (owner-only optional; agents do not contact).
 - **Since `fc08c41`:** contract paths unchanged: `docs/addons.md`, `addons.rs`,
   `addon_look.rs`, `rf-glass`, `rf-dialog`, `picker.rs`, `dialog_reg.rs`;
   `addons_page.rs` only a 3-line hypersnip settings-search fix. Compare
@@ -130,16 +141,34 @@ work. The detailed researched state lives in `docs/INTEGRATION.md`,
   `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE`, `RUSTYFILES_MULTI_INSTANCE`
   in its own process so the spawned picker reaches the normal RustyFiles
   session (isolated-stand env caveat).
-- rustypad 0.1.0 `src/file_dialog.rs` uses legacy `comdlg32`
+- rustypad 0.1.0 `src/file_dialog.rs` used legacy `comdlg32`
   `GetOpenFileNameW`/`GetSaveFileNameW` — not intercepted, so the standard
-  Windows dialog appears. **Planned 0.2.0 fix (not implemented):** switch to
-  COM `IFileOpenDialog`/`IFileSaveDialog` (STA thread, owner HWND, localized
-  title/filter, initial name/folder, overwrite prompt; likely
-  `Win32_UI_Shell_Common`; no new deps); verify hook ON/OFF, RustyFiles
-  running/not, env caveat, Russian UI, isolated stand. Old note claiming
-  `IFileDialog` was blocked on the dev Windows 11 build is likely a
-  test-harness artifact (picker opens in a separate RustyFiles process) —
-  re-verify, not a hard blocker.
+  Windows dialog appeared. **Implemented in the uncommitted 0.2.0 working tree
+  (2026-12-28):** `src/file_dialog.rs` uses COM
+  `IFileOpenDialog`/`IFileSaveDialog` (STA thread, owner HWND, localized
+  title/filter, initial folder/name, overwrite prompt;
+  `Win32_UI_Shell_Common` added, `Win32_UI_Controls_Dialogs` removed; no new
+  dependencies, `Cargo.lock` unchanged) so the picker appears when the user's
+  per-user RustyFiles integration hook is enabled and the standard modern
+  Windows dialog otherwise. `app::run` calls
+  `file_dialog::use_default_picker_session` once before threads start; it
+  clears inherited `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE` and
+  `RUSTYFILES_MULTI_INSTANCE` (same environment approach as RustyNotes main
+  `73d54b1088accca41f5e49a50deecf7e6ac27d46`) so the picker reaches the normal
+  RustyFiles session, leaving `RUSTYFILES_LOOK` untouched. Live checks
+  2026-12-28 (isolated `RUSTYPAD_CONFIG_DIR`): 8 scenarios passed — hook ON
+  Open EN/RU + Save As EN showed the RustyFiles picker in the running RustyFiles
+  session; hook OFF (`RUSTYFILES_WINDOWS_DIALOG=1` Open EN/RU + Save As EN,
+  `RUSTYFILES_DIALOG_OFF=1` Open) and isolated vars set showed the modern
+  Windows `#32770` dialog or still reached the normal RustyFiles session;
+  owner disabled while modal, Escape closed, owner re-enabled, app alive;
+  Save As `copy.txt` and overwrite prompt on `note.txt` worked; Russian title
+  `Открыть`/filter `Текстовые файлы (...)` confirmed. Still not tested live:
+  RustyFiles not running (`--pick`), selecting an existing file in the picker
+  (automated click did not select; manual), isolated stand, full lifecycle.
+  Old note claiming `IFileDialog` was blocked on the dev Windows 11 build was
+  a test-harness artifact (picker opens in a separate RustyFiles process).
+  Still **not a documented add-on API**.
 - Open upstream PRs #7013 "Open and Save windows go along…" (and #6991/#7010)
   are NOT merged; they steer the standard Windows dialog's folder, not replace
   it, and are not add-on APIs.

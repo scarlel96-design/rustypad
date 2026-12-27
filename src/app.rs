@@ -20,7 +20,7 @@ use crate::document::Document;
 use crate::file_dialog;
 use crate::file_io::{
     ConflictKind, ReadFileError, SaveError, SaveExpectation, normalize_newlines, read_text_file,
-    write_text_file,
+    same_file_path, write_text_file,
 };
 use crate::i18n::{self, Key, Language};
 use crate::look::{self, LookColor, LookEvent, LookWatcher};
@@ -1089,20 +1089,7 @@ impl Editor {
         let Some(current) = &self.document.path else {
             return false;
         };
-        if current == candidate {
-            return true;
-        }
-        #[cfg(windows)]
-        {
-            current
-                .as_os_str()
-                .to_string_lossy()
-                .eq_ignore_ascii_case(&candidate.as_os_str().to_string_lossy())
-        }
-        #[cfg(not(windows))]
-        {
-            false
-        }
+        same_file_path(current, candidate)
     }
 
     fn write_path(
@@ -2016,60 +2003,73 @@ impl Editor {
                 }));
                 let mut button_list: Vec<AnyElement> = vec![cancel.into_any_element()];
 
+                if matches!(
+                    kind,
+                    ConflictKind::ModifiedExternally | ConflictKind::Retargeted
+                ) {
+                    let reload_path = path.clone();
+                    let reload_continuation = continuation.clone();
+                    let reload = btn(
+                        "dialog-conflict-reload",
+                        Key::ButtonReload,
+                        ButtonKind::Secondary,
+                    )
+                    .on_click(cx.listener(
+                        move |this, _: &ClickEvent, window, cx| {
+                            this.conflict_reload(
+                                reload_path.clone(),
+                                reload_continuation.clone(),
+                                window,
+                                cx,
+                            );
+                        },
+                    ));
+                    button_list.push(reload.into_any_element());
+                }
+
                 let (title, message, overwrite_key) = match kind {
-                    ConflictKind::ModifiedExternally => {
-                        let reload_path = path.clone();
-                        let reload_continuation = continuation.clone();
-                        let reload = btn(
-                            "dialog-conflict-reload",
-                            Key::ButtonReload,
-                            ButtonKind::Secondary,
-                        )
-                        .on_click(cx.listener(
-                            move |this, _: &ClickEvent, window, cx| {
-                                this.conflict_reload(
-                                    reload_path.clone(),
-                                    reload_continuation.clone(),
-                                    window,
-                                    cx,
-                                );
-                            },
-                        ));
-                        button_list.push(reload.into_any_element());
-                        (
-                            i18n::text(l, Key::ConflictModifiedTitle).to_string(),
-                            i18n::conflict_modified_message(l, &name),
-                            Key::ButtonOverwriteAnyway,
-                        )
-                    }
+                    ConflictKind::ModifiedExternally => (
+                        i18n::text(l, Key::ConflictModifiedTitle).to_string(),
+                        i18n::conflict_modified_message(l, &name),
+                        Some(Key::ButtonOverwriteAnyway),
+                    ),
                     ConflictKind::DeletedExternally => (
                         i18n::text(l, Key::ConflictDeletedTitle).to_string(),
                         i18n::conflict_deleted_message(l, &name),
-                        Key::ButtonSaveAgain,
+                        Some(Key::ButtonSaveAgain),
                     ),
                     ConflictKind::Appeared => (
                         i18n::text(l, Key::ConflictAppearedTitle).to_string(),
                         i18n::conflict_appeared_message(l, &name),
-                        Key::ButtonOverwrite,
+                        Some(Key::ButtonOverwrite),
+                    ),
+                    ConflictKind::Retargeted => (
+                        i18n::text(l, Key::ConflictRetargetedTitle).to_string(),
+                        i18n::conflict_retargeted_message(l, &name),
+                        None,
                     ),
                 };
 
-                let overwrite_path = path.clone();
-                let overwrite_continuation = continuation.clone();
-                let overwrite = btn(
-                    "dialog-conflict-overwrite",
-                    overwrite_key,
-                    ButtonKind::Secondary,
-                )
-                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                    this.conflict_overwrite(
-                        overwrite_path.clone(),
-                        overwrite_continuation.clone(),
-                        window,
-                        cx,
-                    );
-                }));
-                button_list.push(overwrite.into_any_element());
+                if let Some(overwrite_key) = overwrite_key {
+                    let overwrite_path = path.clone();
+                    let overwrite_continuation = continuation.clone();
+                    let overwrite = btn(
+                        "dialog-conflict-overwrite",
+                        overwrite_key,
+                        ButtonKind::Secondary,
+                    )
+                    .on_click(cx.listener(
+                        move |this, _: &ClickEvent, window, cx| {
+                            this.conflict_overwrite(
+                                overwrite_path.clone(),
+                                overwrite_continuation.clone(),
+                                window,
+                                cx,
+                            );
+                        },
+                    ));
+                    button_list.push(overwrite.into_any_element());
+                }
                 (title, message, None, dialog_buttons(button_list))
             }
             Dialog::Error { title, message } => {
@@ -2337,6 +2337,11 @@ fn styled_button(
 
 /// Starts the rustypad desktop application.
 pub fn run() {
+    // RustyFiles' optional Open/Save picker hook spawns `rustyfiles.exe --pick`
+    // with this process's environment. Clear inherited instance-isolation
+    // variables once, before any threads start, so the picker reaches the
+    // normal RustyFiles session instead of an isolated test or instance group.
+    file_dialog::use_default_picker_session();
     let startup = parse_startup_args(std::env::args_os().skip(1));
     let settings = Settings::load();
     let exe_path = std::env::current_exe().ok();

@@ -10,21 +10,50 @@ platform questions. Target: Windows 11 x64; non-UI logic kept portable.
 
 ## Verified API usage in the repository
 
-- `windows` crate 0.62.2 direct dependency with features: `Win32_Foundation`,
-  `Win32_Globalization`, `Win32_Graphics_Dwm`, `Win32_System_Com`,
-  `Win32_System_Registry`, `Win32_System_Threading`,
-  `Win32_UI_Controls_Dialogs`, `Win32_UI_Shell` (plus transitive features).
+- `windows` crate **0.62.2** direct dependency (version unchanged; `Cargo.lock`
+  unchanged) with features: `Win32_Foundation`, `Win32_Globalization`,
+  `Win32_Graphics_Dwm`, `Win32_Security` and `Win32_Security_Authorization`
+  (used by the Windows DACL test: `GetNamedSecurityInfoW`/
+  `ConvertSecurityDescriptorToStringSecurityDescriptorW`),
+  `Win32_System_Com`, `Win32_System_Registry`, `Win32_Storage_FileSystem`
+  (`ReplaceFileW`, `SetFileAttributesW`), `Win32_System_Threading`,
+  `Win32_UI_Shell` + `Win32_UI_Shell_Common` (`COMDLG_FILTERSPEC`).
+  `Win32_UI_Controls_Dialogs` was removed when the dialogs moved to COM.
 - Every `unsafe` block must have a `// SAFETY:` comment and justification.
-  Current unsafe sites: `src/file_dialog.rs` (common dialogs + STA COM thread),
-  `src/i18n.rs` (`GetUserDefaultUILanguage`), `src/materials.rs` (DWM build
-  read / dark mode / backdrop), `src/recovery.rs` (`OpenProcess` +
-  `GetExitCodeProcess` + `CloseHandle`), `src/theme.rs` (registry accent read),
-  vendor renderer patch.
+  Current unsafe sites: `src/file_dialog.rs` (COM dialogs + STA COM thread),
+  `src/file_io.rs` (`ReplaceFileW` + Windows test helpers), `src/i18n.rs`
+  (`GetUserDefaultUILanguage`), `src/materials.rs` (DWM build read / dark mode /
+  backdrop), `src/recovery.rs` (`OpenProcess` + `GetExitCodeProcess` +
+  `CloseHandle`), `src/theme.rs` (registry accent read), vendor renderer patch.
 - `raw-window-handle` 0.6 obtains native HWND from GPUI `Window`
   (`materials::hwnd_of`, `file_dialog` owner handle).
-- Native Open / Save As common dialogs (`src/file_dialog.rs`): `GetOpenFileNameW`
-  / `GetSaveFileNameW` on a dedicated STA thread with owner HWND, localized
-  titles/filters supplied by the app; no shell/Explorer context-menu hacks.
+- Open / Save As dialogs (`src/file_dialog.rs`, unreleased 0.2.0 working tree):
+  COM `IFileOpenDialog`/`IFileSaveDialog` via `CoCreateInstance` on a dedicated
+  STA thread (`COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE`), owner HWND,
+  localized titles/filters from the app, initial folder via
+  `SHCreateItemFromParsingName` (strip the `\\?\` verbatim prefix:
+  `\\?\UNC\server\share` → `\\server\share`; the shell parser rejects verbatim
+  paths with `E_INVALIDARG`), Save As initial name via `SetFileName`, options:
+  Open `FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST |
+  FOS_NOCHANGEDIR`; Save `FOS_FORCEFILESYSTEM | FOS_OVERWRITEPROMPT |
+  FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR | FOS_NOREADONLYRETURN`; result via
+  `GetResult`/`GetDisplayName(SIGDN_FILESYSPATH)` copied to `PathBuf` then
+  `CoTaskMemFree`; cancel/error → `None`. `SIGDN_FILESYSPATH` is in
+  `Win32_UI_Shell`, `COMDLG_FILTERSPEC` in `Win32_UI_Shell_Common`. No
+  shell/Explorer context-menu hacks.
+- RustyFiles picker hook: RustyFiles' per-user (HKCU) COM hook for those CLSIDs
+  forwards to `rustyfiles.exe --pick <pipe>`; it is **not a documented add-on
+  API**, but now intercepts rustypad's dialogs when the user has enabled it
+  (modern Windows dialog otherwise). `file_dialog::use_default_picker_session`
+  runs once at the start of `app::run` before threads exist and removes
+  inherited `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE`,
+  `RUSTYFILES_MULTI_INSTANCE` (same behavior as RustyNotes) so the picker
+  reaches the normal RustyFiles session; `RUSTYFILES_LOOK` stays untouched.
+  Live checks 2026-12-28: 8 scenarios (hook ON/OFF, `RUSTYFILES_WINDOWS_DIALOG=1`,
+  `RUSTYFILES_DIALOG_OFF=1`, isolated env vars, EN/RU labels, Save As and
+  overwrite, owner modality, Escape); not yet live: RustyFiles not running
+  (`--pick`), selecting an existing file through the picker, isolated stand,
+  full lifecycle.
 - DWM/window materials (`src/materials.rs`): `DWMWA_SYSTEMBACKDROP_TYPE`
   values 1 none / 2 Mica / 3 Acrylic / 4 Mica Alt; `DWMWA_USE_IMMERSIVE_DARK_MODE`;
   Windows build read-only from `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`
@@ -73,13 +102,47 @@ platform questions. Target: Windows 11 x64; non-UI logic kept portable.
 
 - No code signing, no admin requirement, no autostart/tasks/services/registry
   writes/file associations; no network client in rustypad.
-- Windows atomic rename replaces target but does not preserve NTFS ACLs, ADS,
-  hidden attributes, hand-set permissions or hard links, and replaces a
-  symbolic link itself instead of updating the link target; read-only targets
-  are refused; atomic temp file is a sibling with `create_new` and `sync_all`.
-  Maintainer-requested fix (resolve symlink, `ReplaceFileW` for existing files,
-  regression tests) is planned for 0.2.0, not implemented (maintainer feedback
-  PR #7018).
+- Saving (unreleased 0.2.0 working tree, 2026-12-28): symbolic links and
+  junctions are resolved (`resolve_target`: canonicalize parent folder, then
+  follow the leaf link chain via `read_link`/`symlink_metadata` up to 64 hops,
+  absolute and relative targets) and the resolved target is updated in place;
+  the link itself is never replaced/deleted. Existing Windows targets are
+  replaced with `ReplaceFileW(resolved, temp, null, 0, null, null)` after the
+  temp handle is closed; temp is created in the target folder (same-volume
+  requirement). Flags stay 0 (no `REPLACEFILE_WRITE_THROUGH`, no `IGNORE_*`
+  flags). Locally verified preserved: creation time, DACL, ADS, hidden
+  attributes. New/absent targets and non-Windows still use sibling temp
+  (`create_new`, `write_all`, `sync_all`) + rename. Read-only targets refused
+  (including targets behind a link; `SaveError::ReadOnly` carries the logical
+  path). Hard links are broken by `ReplaceFileW` (other aliases keep old
+  content). EFS/encryption/compression/owner/SACL preservation is **not**
+  claimed or verified; EFS detection is still not implemented. `ReplaceFileW`
+  error mapping: Win32 2 → `Conflict(DeletedExternally)` (not `ParentMissing`),
+  5/32/33 → `PermissionDenied`, 1175 → `ReplaceRemoveFailed`, 1176 →
+  `ReplaceMoveFailed`, 1177 → `ReplaceIncomplete`, other → `Io`; 1175–1177 keep
+  the temp (`keeps_temporary_file`) with honest EN/RU messages (temp path
+  stored/displayed without the `\\?\`/`\\?\UNC\` prefix via `display_path`;
+  wording "temporary file"/"во временном файле"), other errors
+  remove it. Retargeting is detected via `DiskFingerprint.resolved_target` /
+  `ConflictKind::Retargeted`; dangling leaf links are kept and saving through
+  them creates the target when its folder exists; cycles → `SymlinkLoop`.
+  Link resolution is repeated just before replacing but a swap between the
+  final re-check and `ReplaceFileW` remains best-effort (no handle-relative NT
+  API). `same_file_path` resolves links and compares existing paths by exact
+  `fs::canonicalize` result (on-disk case/long name; 8.3 aliases expanded;
+  distinct files in case-sensitive folders stay distinct); one existing/one
+  missing is different; ASCII-case-insensitive lexical comparison is only the
+  fallback when both paths are missing or cannot be canonicalized. Tests: 8
+  file-symlink tests in `tests/file_io.rs` (including a cross-folder symlink
+  save leaving no temp debris in the link folder) skip explicitly on a
+  non-admin machine with Developer Mode off (Windows error 1314; they fail
+  instead of skipping under `CI`/`GITHUB_ACTIONS`); junction/hard-link/
+  `ReplaceFileW` metadata tests run without that privilege. Full `check.bat`
+  passed on 2026-12-28 with 128 tests (77 unit + 29 `file_io` + 16 `recovery` +
+  6 `startup`); reviewer APPROVE (no BLOCKER/HIGH/MEDIUM). Symbolic-link
+  regression tests must still be confirmed on CI or a symlink-capable machine.
+  The 0.1.0 release itself still used rename (replaced links, lost the
+  attributes).
 - No single-instance lock; multiple rustypad processes are allowed. Recovery
   snapshots are multi-instance safe (canonical `recovery-<pid>-<stamp>.json`
   identity, checked single-record removal, no folder-wide deletion; live PIDs
@@ -87,10 +150,10 @@ platform questions. Target: Windows 11 x64; non-UI logic kept portable.
   wins) — keep multi-instance effects in mind.
 - ARM64 not built or verified; never claim/support it without real build and
   hardware testing.
-- `GetOpenFileNameW`/`GetSaveFileNameW` legacy common dialogs are the current
-  0.1.0 implementation; they are **not** intercepted by RustyFiles' per-user
-  COM `IFileOpenDialog`/`IFileSaveDialog` hook (not a documented add-on API),
-  so RustyFiles' own picker is not shown. Planned 0.2.0 switch to COM
-  `IFileOpenDialog`/`IFileSaveDialog` (not implemented) must preserve the STA
-  thread and owner HWND and localized labels; verify hook on/off and
-  RustyFiles running/not.
+- Dialogs: the 0.1.0 release used `GetOpenFileNameW`/`GetSaveFileNameW`
+  (`comdlg32`, `Win32_UI_Controls_Dialogs`), which RustyFiles' per-user COM
+  hook did not intercept; the current working tree uses COM
+  `IFileOpenDialog`/`IFileSaveDialog` so the picker appears when the hook is
+  enabled (modern Windows dialog otherwise). Still not a documented add-on
+  API; live-verify RustyFiles not running, file selection through the picker
+  (manual), Russian UI and isolated stand before release.

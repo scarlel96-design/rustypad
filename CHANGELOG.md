@@ -7,7 +7,106 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Accepted — RustyFiles add-on catalog listing
+### Added — 0.2.0 file dialogs and save safety (in the working tree, unreleased)
+
+- Open and Save As now use the Windows COM `IFileOpenDialog`/`IFileSaveDialog`
+  common item dialogs on a dedicated STA thread with owner HWND, localized
+  title and filters, initial folder (via `SHCreateItemFromParsingName`, which
+  rejects `\\?\` verbatim paths, so the prefix is stripped), suggested Save
+  file name, standard overwrite prompt, single-file selection and
+  `GetResult`/`GetDisplayName(SIGDN_FILESYSPATH)` with `CoTaskMemFree`; cancel
+  or dialog failure returns `None`. `Cargo.toml` now enables
+  `Win32_UI_Shell_Common`, `Win32_Storage_FileSystem`, `Win32_Security` and
+  `Win32_Security_Authorization` (the last two for the DACL test) and removes
+  `Win32_UI_Controls_Dialogs`; `windows` stays 0.62.2, `Cargo.lock` is
+  unchanged and no crates were added.
+- RustyFiles' optional Open/Save picker hook now intercepts rustypad's
+  dialogs: its own picker opens in the running RustyFiles session when the
+  per-user hook is enabled (not a documented add-on API); the modern Windows
+  dialog appears otherwise. At startup (`app::run` calls
+  `file_dialog::use_default_picker_session` once before threads start)
+  rustypad clears inherited `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE`
+  and `RUSTYFILES_MULTI_INSTANCE` (like RustyNotes) so the picker reaches the
+  normal RustyFiles session; `RUSTYFILES_LOOK` is left untouched. Live checks
+  on 2026-12-28 covered hook ON/OFF, English/Russian labels, Save As and
+  overwrite through the picker, owner-window modality and Escape; see
+  `docs/PROJECT_STATUS.md` for the untested remainder.
+- New English/Russian strings: `ConflictRetargetedTitle` and
+  `conflict_retargeted_message`, plus localized messages for `SymlinkLoop` and
+  the `Replace*` save errors.
+- `tests/file_io.rs` grew from 18 to 29 integration tests: junction folder
+  following, hard-link alias behavior, Windows `ReplaceFileW` preservation of
+  hidden attribute, alternate data streams, DACL (SDDL via `icacls` +
+  `GetNamedSecurityInfoW`/`ConvertSecurityDescriptorToStringSecurityDescriptorW`)
+  and creation time, symlink target/relative-chain save, cross-folder symlink
+  save (link in one folder, target in another folder: target updated, no temp
+  debris beside the link, plus Save As over the link), Save As over a symlink,
+  retargeted-link conflict, read-only target behind a symlink, dangling link
+  policy and symlink loop. Unit tests cover `ReplaceFileW` error mapping,
+  temp-file retention and `display_path` verbatim-prefix stripping; i18n tests
+  cover the new strings. Local suite on 2026-12-28: **128 tests** (77 unit + 29
+  `file_io` + 16 `recovery` + 6 `startup`). **8 file-symlink tests skipped
+  their bodies** on the non-admin development machine (Developer Mode off,
+  Windows error 1314; explicit `SKIP`; the helper asserts instead of skipping
+  when `CI` or `GITHUB_ACTIONS` is set, so CI cannot silently skip). They still
+  need a symlink-capable run. Full `check.bat` (`RUSTYPAD_NO_PAUSE=1`) passed
+  on 2026-12-28: fmt `--check`, check, clippy `-D warnings`, tests, debug and
+  release builds, `cargo audit` 0.23.0 exit 0 (two allowed unmaintained-crate
+  warnings).
+
+### Fixed — 0.2.0 save through symbolic links and permission preservation
+
+- `file_io::write_text_file` now resolves symbolic links and directory
+  junctions (`resolve_target`: canonicalizes the parent folder, then follows
+  the leaf symlink chain up to 64 hops, absolute and relative targets) and
+  updates the resolved target in place; the link itself is never replaced or
+  deleted. New/absent targets still use a sibling temp file and rename (also
+  on non-Windows); existing Windows targets are replaced with
+  `ReplaceFileW(resolved, temp, null, 0, null, null)` after closing the temp
+  handle, with the temp created in the target folder (same-volume requirement
+  met). Flags stay 0 (no `REPLACEFILE_WRITE_THROUGH`, no `IGNORE_*` flags).
+  Creation time, DACL, alternate data streams and hidden attributes are
+  preserved (verified locally by integration test). Hard links are broken by
+  `ReplaceFileW`, so other hard-link names keep the old content (tested and
+  documented). EFS/encryption/compression/owner/SACL preservation is not
+  claimed or verified; EFS detection is still not implemented.
+- External-change, read-only and directory checks run against the resolved
+  target while the logical path stays in `document.path`, the window title,
+  dialogs and error messages. `DiskFingerprint` gained
+  `resolved_target: Option<PathBuf>`; `SaveExpectation::Match` reports a
+  retargeted link as the new `ConflictKind::Retargeted` even when content,
+  length and mtime are identical. The retarget dialog has its own title/message
+  and only `Cancel` + `Reload from Disk` (no overwrite; it does not write to
+  the new target). The app's same-document check uses the new
+  `file_io::same_file_path`: paths are resolved first, existing paths are
+  compared by exact `fs::canonicalize` result (on-disk case and long name
+  instead of an 8.3 alias; distinct files in case-sensitive folders stay
+  distinct), differing existence means different paths, and an
+  ASCII-case-insensitive fallback applies only when both paths are missing or
+  cannot be canonicalized.
+- Dangling leaf links are kept: saving through one (`Absent` /
+  `ConfirmedOverwrite`) creates the target when its folder exists; `Match`
+  with a missing target is `Conflict(DeletedExternally)`; a missing target
+  folder is `ParentMissing`; link cycles return the new
+  `SaveError::SymlinkLoop`; a read-only target behind a link returns
+  `SaveError::ReadOnly` with the logical link path. Resolution is repeated
+  just before the replace; if the resolved target changes in between, the save
+  returns `Retargeted` and removes the temp file. Resolution between the final
+  re-check and `ReplaceFileW` remains best-effort (no handle-relative NT API).
+- `ReplaceFileW` error mapping: Win32 2 → `Conflict(DeletedExternally)` (not
+  `ParentMissing`), 5/32/33 → `PermissionDenied`, 1175 → `ReplaceRemoveFailed`,
+  1176 → `ReplaceMoveFailed`, 1177 → `ReplaceIncomplete`, other errors → `Io`.
+  Errors 1175/1176/1177 keep the temporary file (`keeps_temporary_file`) and
+  have explicit English/Russian messages stating the possible states honestly
+  (1175 both names kept; 1176 temp holds the new text and the original may be
+  missing or old because no backup name was requested; 1177 the old file was
+  renamed to an unknown name in the same folder and the temp holds the new
+  text). The `Replace*` errors store and display the temp path without the
+  Windows `\\?\` / `\\?\UNC\` verbatim prefix (`display_path`) and the wording
+  says "temporary file" / "во временном файле" (not "next to it"/"рядом").
+  Other failures still remove the temp file.
+
+### Accepted — RustyFiles add-on catalog listing (2026-12-27)
 
 - `rustypad` 0.1.0 was accepted into the RustyFiles add-on catalog: PR
   [#7018](https://github.com/gelenmedya/rustyfiles/pull/7018) merged by
@@ -16,18 +115,19 @@ and this project follows [Semantic Versioning](https://semver.org/).
   `experimental` (24th of 25 entries at verified `main` `b7be8850`, last
   `dockplay`). Maintainer commit `471d0a4c` reformatted only whitespace and
   apostrophe escaping of the entry; parsed JSON is identical to the generated
-  entry. No functional code changes after 0.1.0 yet.
-- Recorded maintainer feedback for the next version (planned for 0.2.0, not
-  implemented): resolve symbolic links and update the link target instead of
-  replacing the link, use `ReplaceFileW` to preserve hand-set
-  permissions/ACLs, and add regression tests. Next catalog update must change
-  version, release URL, SHA-256 and size in the existing entry and include a
-  new VirusTotal scan link in the PR.
-- Recorded dialog research finding for 0.2.0 (not implemented): RustyFiles'
-  own Open/Save picker works through a per-user COM
-  `IFileOpenDialog`/`IFileSaveDialog` hook; rustypad 0.1.0's legacy
-  `comdlg32` dialogs are not intercepted, so the standard Windows dialog is
-  shown.
+  entry. At listing time there had been no functional code changes after
+  0.1.0.
+- Recorded maintainer feedback at listing time (now addressed in the unreleased
+  0.2.0 work above, not yet released): resolve symbolic links and update the
+  link target instead of replacing the link, use `ReplaceFileW` to preserve
+  hand-set permissions/ACLs, and add regression tests. The next catalog update
+  must still change version, release URL, SHA-256 and size in the existing
+  entry and include a new VirusTotal scan link in the PR.
+- Recorded dialog research finding at listing time: RustyFiles' own Open/Save
+  picker works through a per-user COM `IFileOpenDialog`/`IFileSaveDialog` hook;
+  rustypad 0.1.0's legacy `comdlg32` dialogs were not intercepted, so the
+  standard Windows dialog was shown. The unreleased 0.2.0 work switches
+  rustypad to the COM dialogs (see above).
 
 ### Added — Autonomous engineering system (OpenCode Desktop)
 
@@ -227,7 +327,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 Editor extras (tabs, find/replace, line numbers) were frozen until the 0.1.0
 add-on was accepted/listed in RustyFiles' catalog; the listing was accepted on
-2026-12-27 and 0.2.0 is planned (nothing implemented yet).
+2026-12-27. 0.2.0 work has started in the working tree (unreleased): the COM
+file dialogs and the symbolic-link/`ReplaceFileW` save safety are implemented
+and tested locally as described above; the Everyday comfort features are still
+planned and not implemented.
 
 ## [0.1.0] - 2026-12-27
 

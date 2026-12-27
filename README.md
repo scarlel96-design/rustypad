@@ -120,6 +120,64 @@ rules. See [docs/AGENT_SYSTEM.md](docs/AGENT_SYSTEM.md) for the architecture.
 Owner-only Russian guides are kept locally and ignored by Git; they are not
 part of the public repository.
 
+## Unreleased 0.2.0 work (in the working tree, not released yet)
+
+The version is still **0.1.0**; the changes below are uncommitted work in
+progress toward 0.2.0 and are not part of any public release yet.
+
+- **Modern file dialogs and the RustyFiles picker.** Open and Save As now use
+  the Windows COM `IFileOpenDialog`/`IFileSaveDialog` dialogs (dedicated STA
+  thread, owner window, localized title/filter, initial folder and name,
+  overwrite prompt). RustyFiles' optional per-user integration hook intercepts
+  these dialogs, so its own Open/Save picker appears when the user has enabled
+  it; otherwise the modern standard Windows dialog is shown. This integration
+  is not a documented add-on API. At startup rustypad clears the inherited
+  `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE` and
+  `RUSTYFILES_MULTI_INSTANCE` variables (like RustyNotes) so the picker reaches
+  the normal RustyFiles session; `RUSTYFILES_LOOK` is left untouched. Live
+  checks on 2026-12-28 covered hook ON/OFF, English/Russian labels, Save As and
+  overwrite through the RustyFiles picker, owner-modality and Escape. Not yet
+  checked live: RustyFiles not running, choosing an existing file in the
+  picker through an automated click, and the isolated test stand.
+- **Safer saves.** Saving now resolves symbolic links and directory junctions
+  and updates the target in place instead of replacing the link. Existing
+  files on Windows are replaced with `ReplaceFileW` (preserving creation time,
+  DACL, alternate data streams and hidden attributes — verified by a local
+  integration test); new files still use a sibling temp file and rename. The
+  temp file is created in the target's folder (not beside the link when the
+  link points to another folder), and the temporary path shown in 1175/1176/1177
+  error messages is displayed without the `\\?\` / `\\?\UNC\` prefix. A
+  symbolic link retargeted to a different file after opening/last save is
+  reported as a conflict (`Cancel` / `Reload from Disk` only — rustypad does
+  not write to the new target). Read-only targets behind a link are refused,
+  dangling links are kept (saving through one creates the target when its
+  folder exists), and link loops are rejected with an explicit error.
+  `ReplaceFileW` breaks hard links (other hard-link names keep the old
+  content). Existing paths are compared by their exact canonical final path
+  (on-disk case and long names instead of 8.3 aliases; distinct files in
+  case-sensitive folders stay distinct), with an ASCII-case-insensitive
+  fallback only when paths are missing or cannot be canonicalized.
+  EFS/encryption/compression/owner/SACL preservation is not claimed or
+  verified; EFS detection is not implemented.
+- **Checks:** full `check.bat` (`RUSTYPAD_NO_PAUSE=1`) passed on 2026-12-28
+  (fmt `--check`, check, clippy `-D warnings`, tests, debug + release builds,
+  `cargo audit` 0.23.0 exit 0 with the two allowed unmaintained-crate
+  warnings). Tests: **128 passed** (77 unit + 29 `file_io` + 16 `recovery` + 6
+  `startup`; re-run with `cargo test --locked` during the docs update). Of the
+  `file_io` tests, **8 file-symlink tests skipped their bodies** on this
+  non-admin machine because Developer Mode is off (Windows error 1314; the
+  helper prints an explicit `SKIP` and fails instead of skipping when
+  `CI`/`GITHUB_ACTIONS` is set). Junction, hard-link and `ReplaceFileW`
+  metadata tests ran and passed locally. The suite also adds a cross-folder
+  symlink test (link in one folder pointing to a target in another folder:
+  target updated, no temp debris left beside the link, plus Save As over it);
+  it is one of the 8 skipped locally and must run on CI or a symlink-capable
+  machine (e.g. Developer Mode on, or elevated). `Cargo.lock` is unchanged and
+  no new crates were added.
+- **Still pending:** version bump, release workflow/tag, catalog entry update
+  tooling and PR/VirusTotal check, the planned "Everyday comfort" features,
+  and manual checks listed in the owner guide.
+
 ## Platforms
 
 - **Windows 11 x64** is the current target and the only platform verified.
@@ -260,13 +318,17 @@ warnings (`paste 1.0.15`, `ttf-parser 0.25.1`).
   HTTPS release in an isolated RustyFiles copy, and upstream catalog tests
   passed with the final entry before the merge. rustypad remains an independent
   community add-on.
-- Known 0.1.0 gaps recorded for 0.2.0 (**planned, not implemented**): file
-  dialogs use the legacy Windows common dialog, not RustyFiles' own Open/Save
-  picker (switch to COM `IFileOpenDialog`/`IFileSaveDialog` planned); saving
-  replaces a symbolic link instead of updating its target and does not preserve
-  hand-set permissions/ACLs (symlink resolution + `ReplaceFileW` with
-  regression tests requested by the maintainer); a real version-to-version
-  update through a second public release is still untested.
+- Unreleased 0.2.0 work in the working tree (not yet released; see "Unreleased
+  0.2.0 work" above): Open/Save As now use COM
+  `IFileOpenDialog`/`IFileSaveDialog`, so RustyFiles' own picker appears when
+  its per-user integration hook is enabled and the modern Windows dialog
+  otherwise; saving resolves symbolic links/junctions and updates the link
+  target, uses `ReplaceFileW` for existing Windows files (creation time, DACL,
+  ADS and hidden attributes preserved locally), and reports a retargeted link
+  as a conflict. Remaining: release/catalog update, file-symlink tests need a
+  symlink-capable run (they were skipped on this non-admin machine with error
+  1314), and a real version-to-version update through a second public release
+  is still untested.
 - See [docs/ADDON_SUBMISSION.md](docs/ADDON_SUBMISSION.md) (historical PR
   record), [docs/INTEGRATION.md](docs/INTEGRATION.md), and
   [docs/RELEASE.md](docs/RELEASE.md).
@@ -277,8 +339,9 @@ warnings (`paste 1.0.15`, `ttf-parser 0.25.1`).
   results, known limitations, next tasks.
 - [docs/ADDON_COMPLIANCE.md](docs/ADDON_COMPLIANCE.md) — audit against official
   RustyFiles add-on requirements with status and evidence.
-- [docs/ROADMAP.md](docs/ROADMAP.md) — milestones; 0.1.0 is listed in RustyFiles
-  and 0.2.0 is planned (not implemented yet).
+- [docs/ROADMAP.md](docs/ROADMAP.md) — milestones; 0.1.0 is listed in
+  RustyFiles and 0.2.0 dialog/save-safety work is in progress in the working
+  tree (unreleased); feature work is planned.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — how the code works.
 - [docs/INTEGRATION.md](docs/INTEGRATION.md) — upstream research at the pinned
   and freshly checked RustyFiles commits and integration details.

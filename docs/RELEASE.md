@@ -15,8 +15,9 @@ the public repository.
   from a `vX.Y.Z` tag and attached to that tag's GitHub Release by
   `github-actions[bot]` with real SHA-256/size metadata. **Done for 0.1.0
   (2026-12-27):** clean-history public repo `thebefast6239/rustypad`
-  (`main` = tag `v0.1.0` = `31ceda6` at release time; local `main` later 3
-  commits ahead, not pushed), CI run `52125419364` success, Release
+  (`main` = tag `v0.1.0` = `31ceda6` at release time; local `main` later 4
+  commits ahead at `d674dd6`, plus uncommitted 0.2.0 work, not pushed), CI run
+  `52125419364` success, Release
   run `52125424062` both jobs success, release `v0.1.0` published with 4 assets
   (ZIP 6,528,740 bytes, SHA-256
   `d1d6b8dc28574082d88cecdad8d28852695efd3dbfabc86da5bcf45d143880bd`).
@@ -34,7 +35,12 @@ the public repository.
   and apostrophe escaping; parsed JSON is identical. `docs/ADDON_SUBMISSION.md`
   is kept as the historical 0.1.0 record. Version-to-version update from a
   second public release is still untested (only a local same-bytes simulation
-  exists); 0.2.0 is planned, not implemented.
+  exists). 0.2.0 is in progress in the uncommitted working tree (2026-12-28):
+  COM `IFileOpenDialog`/`IFileSaveDialog` dialogs and symlink-aware/`ReplaceFileW`
+  save safety are implemented and locally tested (full `check.bat` passed;
+  128 tests; 8 file-symlink tests skipped on the non-admin machine with error
+  1314; reviewer APPROVE, no BLOCKER/HIGH/MEDIUM); the version is still 0.1.0
+  and no 0.2.0 release, tag or catalog update exists yet.
 
 Local builds and local simulations never count as official CI provenance.
 
@@ -346,9 +352,10 @@ provenance. Local mocked-`gh` scenarios, YAML/AST checks and the temp-dir
 bundle run remain valid local evidence, not a replacement for this run. The
 real-process recovery check (`test-recovery-e2e.bat`) passed 8/8 locally on
 2026-12-27 (see its section below). Post-release commits after `31ceda6`
-(script fixes `0635357`, `073a5c4`, docs `2f50c1d` and later docs) are on local
-`main` (3 commits ahead of `origin`, not pushed) and are **not** in the
-published 0.1.0 archive.
+(script fixes `0635357`, `073a5c4`, docs `2f50c1d`, `d674dd6` and the
+uncommitted 0.2.0 working tree) are on local `main` (at the 0.1.0 release 3
+commits ahead of `origin`; now `d674dd6`, 4 ahead, not pushed) and are **not**
+in the published 0.1.0 archive.
 
 ## Preparing the catalog entry (from the public release)
 
@@ -431,6 +438,14 @@ experimental (24th of 25 entries at verified `main` `b7be8850`, last
 apostrophes only (semantic JSON identical).
 
 ## Updating the listed add-on for a new version (e.g. 0.2.0; not done yet)
+
+Status (2026-12-28): the 0.2.0 dialog and save-safety changes are implemented
+in the uncommitted working tree (base HEAD `d674dd6`). Full `check.bat`
+(`RUSTYPAD_NO_PAUSE=1`) passed locally (128 tests, audit 0.23.0 exit 0; 8
+file-symlink tests skipped locally with error 1314 — run on CI/symlink-capable
+machine first); reviewer APPROVE (no BLOCKER/HIGH/MEDIUM). `Cargo.toml` is
+still `0.1.0`; the steps below still have to be done, including the
+`prepare-addon-entry.ps1` replace mode.
 
 1. Bump the version in `Cargo.toml`, commit on `main` (owner pushes — agents
    never push), tag `vX.Y.Z`, and let the tag-triggered `release.yml` build and
@@ -612,8 +627,9 @@ preservation locally, not a real release-to-release upgrade. The public HTTPS
 install/Open/live look/Remove + recovery check was verified on 2026-12-27 (see
 "Testing the public release" above); a real version-to-version update through a
 second public release is still untested, and this full interactive owner-click
-flow has not been run end to end yet. The 0.2.0 release (not implemented yet) is
-the planned first real version-to-version update test.
+flow has not been run end to end yet. The 0.2.0 release (in progress in the
+uncommitted working tree; not released yet) is the planned first real
+version-to-version update test.
 
 ## Local real-process recovery check (`test-recovery-e2e.bat`)
 

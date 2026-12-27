@@ -3,7 +3,9 @@
 rustypad grows in small, stable steps. Each milestone ships only after the
 previous one is tested and stable. No dates are promised. The 0.1.0 add-on was
 accepted into the RustyFiles add-on catalog on 2026-12-27 (listed as
-`experimental`); 0.2.0 work may begin and is **planned, not implemented yet**.
+`experimental`); 0.2.0 work has started in the uncommitted working tree
+(unreleased, version still 0.1.0): the file dialogs and save-safety fixes are
+implemented and locally tested, while the features below are still planned.
 
 ## 0.1.0 — Foundation + Add-on Ready (released; listed as experimental)
 
@@ -52,31 +54,50 @@ Add-on Ready (this stage):
   click-through and a real version-to-version update through a second public
   release (planned for 0.2.0).
 
-## 0.2.0 — Dialog and save safety first, then Everyday comfort (planned, not implemented)
+## 0.2.0 — Dialog and save safety first, then Everyday comfort (in progress, unreleased)
 
 First, post-acceptance fixes (recorded from maintainer review and research):
 
-- **RustyFiles-style file dialogs:** replace the legacy `comdlg32` dialogs
-  with COM `IFileOpenDialog`/`IFileSaveDialog` so RustyFiles' own Open/Save
-  picker appears when its per-user integration hook is enabled (modern Windows
-  dialog otherwise). It is not a documented add-on API but works automatically
-  for apps using the modern COM dialogs. Needs interactive verification with
-  the hook on/off, RustyFiles running/not, isolated stand env caveat, Russian
-  UI. See `docs/INTEGRATION.md` §3.1.
-- **Save safety requested by the maintainer:** resolve symbolic links before
-  saving and update the link target instead of replacing the link; use
-  `ReplaceFileW` for existing files to preserve hand-set permissions/DACL,
-  ADS, hidden attributes and creation time; add regression tests (plus a
-  dangling-link policy and external-change checks on the resolved target).
-- **Catalog update flow:** build the new ZIP by tag-triggered GitHub Actions
-  release, update the existing `rustypad` entry in `addons.json` (new
-  version, URL, SHA-256, size; replace, do not append a duplicate), include a
-  new VirusTotal scan link in the PR, use the `docs/addons.md` PR title style
-  (e.g. "rustypad in the add-on list is 0.2.0"), rerun upstream catalog tests.
-  `scripts/prepare-addon-entry.ps1` currently appends and needs a
-  replace-entry mode.
+- **RustyFiles-style file dialogs — implemented in the uncommitted working tree
+  (2026-12-28; unreleased).** `src/file_dialog.rs` now uses COM
+  `IFileOpenDialog`/`IFileSaveDialog` (STA thread, owner HWND, localized
+  title/filter, initial folder/name, overwrite prompt), so RustyFiles' own
+  Open/Save picker appears when its per-user integration hook is enabled and
+  the modern Windows dialog otherwise. At startup
+  `file_dialog::use_default_picker_session` clears inherited
+  `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE` and
+  `RUSTYFILES_MULTI_INSTANCE` (leaving `RUSTYFILES_LOOK`), like RustyNotes.
+  Live checks on 2026-12-28 covered hook ON/OFF (Open EN/RU, Save As EN,
+  `RUSTYFILES_WINDOWS_DIALOG=1`, `RUSTYFILES_DIALOG_OFF=1`), isolated-env
+  picker routing, owner modality and Escape, Russian labels, Save As and
+  overwrite through the picker. Still manual/untested: RustyFiles not running
+  (the `--pick` path), selecting an existing file in the picker via automated
+  click, the real isolated test stand and full lifecycle. It is still not a
+  documented add-on API. See `docs/INTEGRATION.md` §3.1.
+- **Save safety requested by the maintainer — implemented in the uncommitted
+  working tree (2026-12-28; unreleased).** Saving resolves symbolic links and
+  junctions and updates the target in place instead of replacing the link;
+  existing Windows files are replaced with `ReplaceFileW` (creation time,
+  DACL, alternate data streams and hidden attributes preserved locally) while
+  new/absent targets still use a sibling temp file and rename. A retargeted
+  link is reported as a conflict (`Cancel` / `Reload from Disk` only);
+  dangling links, read-only targets behind links, missing folders and link
+  loops have explicit handling. Hard links are broken by `ReplaceFileW`;
+  EFS/encryption/compression/owner/SACL preservation is not claimed; link
+  resolution is best-effort against races. Regression tests cover these cases
+  (including a cross-folder symlink test with no temp debris left in the link
+  folder), but 8 file-symlink tests skipped on the non-admin development
+  machine (Windows error 1314) and must run on CI or a symlink-capable machine.
+- **Catalog update flow — not started.** Build the new ZIP by tag-triggered
+  GitHub Actions release, update the existing `rustypad` entry in
+  `addons.json` (new version, URL, SHA-256, size; replace, do not append a
+  duplicate), include a new VirusTotal scan link in the PR, use the
+  `docs/addons.md` PR title style (e.g. "rustypad in the add-on list is
+  0.2.0"), rerun upstream catalog tests. `scripts/prepare-addon-entry.ps1`
+  currently appends and needs a replace-entry mode. The version is still
+  0.1.0.
 
-Then the planned "Everyday comfort" features:
+Then the planned "Everyday comfort" features (still planned, not implemented):
 
 - Tabs for several documents in one window (with per-tab modified state).
 - Find and replace (case sensitivity and whole-word options).

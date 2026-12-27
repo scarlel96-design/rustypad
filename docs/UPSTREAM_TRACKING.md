@@ -8,13 +8,20 @@ research lives in `docs/INTEGRATION.md`; compliance status in
 
 ## Last verified check
 
-- **Checked on:** 2026-12-27 21:25–21:33 UTC (fresh check after catalog
-  acceptance; GitHub API/raw sources); previous full audit 2026-12-27 ~15:40 UTC.
+- **Checked on:** 2026-12-27 21:48–21:51 UTC (fresh check for the 0.2.0 dialog
+  work; GitHub API/raw sources): `main` was **identical** to the 21:25–21:33 UTC
+  state (`b7be8850e69ed6e1def58d20178dfd16e7b3a38d`, zero commits since),
+  `docs/addons.md` unchanged since `52ab3c6cf3e7badd11a17d3c54483bbd83ff5f72`,
+  releases unchanged (`v1.3.4` stable, `v1.3.5-beta.2` prerelease), no add-on
+  contract or dialog API changes, no mandatory adaptation; picker hook behavior
+  re-confirmed in source. Earlier checks: 2026-12-27 21:25–21:33 UTC (after
+  catalog acceptance) and 2026-12-27 ~15:40 UTC (previous full audit).
 - **Repository:** <https://github.com/gelenmedya/rustyfiles> (`main`).
 - **Verified `main`:** `b7be8850e69ed6e1def58d20178dfd16e7b3a38d`
-  (2026-12-27T21:26:12Z; `main` moved during the check from `471d0a4c`
-  (21:03:35Z) through `64eaca6e`). **187 commits ahead** of the `fc08c41`
-  audit (compare payload capped at 250 commits / 240 files).
+  (2026-12-27T21:26:12Z; unchanged at 21:48–21:51 UTC; `main` had moved during
+  the earlier check from `471d0a4c` (21:03:35Z) through `64eaca6e`). **187
+  commits ahead** of the `fc08c41` audit (compare payload capped at 250 commits
+  / 240 files).
 - **Pinned dependency / audited baseline:**
   `d8a815dac73a374ae00fd76a747cae0e1d870ca8` (2026-12-27T01:08:44Z) —
   unchanged; rustypad keeps this `rf-glass` pin.
@@ -119,29 +126,45 @@ research lives in `docs/INTEGRATION.md`; compliance status in
   `IFileOpenDialog`/`IFileSaveDialog` (for example via the `windows` crate or
   GPUI `cx.prompt_for_paths`/`prompt_for_new_path`; `gpui_platform_windows`
   0.3.0 uses those COM classes).
-- rustypad 0.1.0 `src/file_dialog.rs` uses legacy
-  `GetOpenFileNameW`/`GetSaveFileNameW` (`comdlg32`), which the hook does not
-  intercept, so the standard Windows dialog appears. Other community add-ons
-  using GPUI `prompt_for_paths`/`prompt_for_new_path` get the RustyFiles picker
-  (RustyNotes `nilcasane/rustynotes`, README notes it; Quick Share
-  `ilryz/rfquickshare`). RustyNotes clears `RUSTYFILES_CONFIG_DIR`,
-  `RUSTYFILES_INSTANCE` and `RUSTYFILES_MULTI_INSTANCE` in its own process so
-  the spawned picker reaches the normal RustyFiles session (relevant env
-  caveat for isolated stands).
+- rustypad 0.1.0 `src/file_dialog.rs` used legacy
+  `GetOpenFileNameW`/`GetSaveFileNameW` (`comdlg32`), which the hook did not
+  intercept, so the standard Windows dialog appeared. **Implemented in the
+  uncommitted 0.2.0 working tree (2026-12-28):** `src/file_dialog.rs` now uses
+  COM `IFileOpenDialog`/`IFileSaveDialog` (dedicated STA thread, owner HWND,
+  localized title/filter, initial folder/name, overwrite prompt;
+  `Win32_UI_Shell_Common` added; `windows` 0.62.2 unchanged, `Cargo.lock`
+  unchanged, no new dependencies), so the RustyFiles picker appears when the
+  user's RustyFiles integration is enabled and the modern Windows dialog
+  otherwise. `app::run` once calls `file_dialog::use_default_picker_session`,
+  which removes inherited `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE` and
+  `RUSTYFILES_MULTI_INSTANCE` (the same environment clearing RustyNotes
+  `nilcasane/rustynotes` main `73d54b1088accca41f5e49a50deecf7e6ac27d46` does
+  in its own process; the spawned picker then reaches the normal RustyFiles
+  session) and leaves `RUSTYFILES_LOOK` untouched. Other community add-ons
+  using GPUI `prompt_for_paths`/`prompt_for_new_path` get the picker too
+  (Quick Share `ilryz/rfquickshare` uses `cx.prompt_for_paths`).
+- Live verification (2026-12-28, isolated `RUSTYPAD_CONFIG_DIR`, screenshots
+  in ignored `.agent/reports/live-dialog-*.png`): 8 scenarios passed — hook ON
+  Open EN/RU + Save As EN opened the RustyFiles picker in the running
+  RustyFiles session (new GPUI window in the RustyFiles PID); hook OFF
+  (`RUSTYFILES_WINDOWS_DIALOG=1` Open EN/RU + Save As EN, `RUSTYFILES_DIALOG_OFF=1`
+  Open) and with `RUSTYFILES_CONFIG_DIR`/`RUSTYFILES_INSTANCE`/
+  `RUSTYFILES_MULTI_INSTANCE` set showed the standard modern Windows `#32770`
+  dialog in rustypad or still reached the normal RustyFiles session. Owner
+  disabled while modal, Escape closed, owner re-enabled, app stayed alive;
+  Save As `copy.txt` wrote `xhello` and retitled to `copy.txt - rustypad`;
+  overwrite prompt on `note.txt` needed a second Enter; Russian title `Открыть`
+  and filter `Текстовые файлы (...)` confirmed in screenshots. Not yet tested
+  live: RustyFiles not running (`--pick` process), selecting an existing file
+  through the picker (automated click did not select; manual), real isolated
+  stand, full lifecycle.
 - Open upstream PRs #7013 "Open and Save windows go along…" (and #6991/#7010)
   are **not merged**; they concern steering the standard Windows dialog's
   folder, not replacing it, and are not an add-on API.
-- Planned 0.2.0 fix (not implemented): switch `src/file_dialog.rs` to COM
-  `IFileOpenDialog`/`IFileSaveDialog` (STA thread, owner HWND, localized
-  title/filter, initial name/folder, overwrite prompt; likely
-  `Win32_UI_Shell_Common` feature; no new dependencies). The RustyFiles picker
-  then appears when the user's RustyFiles integration is enabled, and the
-  modern Windows dialog otherwise. Needs interactive verification with hook
-  ON/OFF, RustyFiles running/not, env caveat, Russian UI, isolated stand. An
-  earlier note that "IFileDialog was blocked on the dev Windows 11 build /
-  before creating a window" is treated as a likely test-harness artifact (the
-  picker opens in a separate RustyFiles process) and is to be re-verified; it
-  is no longer treated as a hard blocker.
+- An earlier note that "IFileDialog was blocked on the dev Windows 11 build /
+  before creating a window" was a test-harness artifact (the picker opens in a
+  separate RustyFiles process); the live checks above confirmed the dialogs
+  open and work. This integration remains **not a documented add-on API**.
 
 ## Relevant upstream changes since the pinned baseline
 
@@ -150,7 +173,7 @@ research lives in `docs/INTEGRATION.md`; compliance status in
 | `docs/addons.md` | `52ab3c6c` (2026-12-27) adds optional `locales`; unchanged at `b7be8850`. Rules 1–7 and entry requirements unchanged; VirusTotal requirement confirmed (lines 36–38); update = newer `version` + new files (~line 155); PR title style example (~line 166) "MyAddon in the add-on list is 0.2.0" | No change required for 0.1.0; next version must update entry values and PR must include a new VirusTotal link | Follow `docs/addons.md` for the next catalog update |
 | `addons.json` | At `fc08c41`: 21 entries, last `obriva`. At `f93bce69`/`c34d2e7c`: 23 entries, last `rusty-rdc`. At `b7be8850`: **25 entries**, `rustypad` 24th (index 23, listed as experimental, version 0.1.0), last `dockplay` | For the next version replace the existing `rustypad` entry (version, URL, SHA-256, size) — do not append a duplicate | Listing accepted via PR #7018 (merged 2026-12-27T21:05:44Z); maintainer reformatted entry in `471d0a4c` only |
 | `addons.rs` / `addons_page.rs` (since `11c2033`) | Optional `locales`; `remove_start_entries()` cleanup when RustyFiles itself is uninstalled; off-UI-thread install/extension/browser-check caching; card state and locale display changes; at `b7be8850` only a 3-line hypersnip settings-search fix in `addons_page.rs`. Contract unchanged: launch `<exe> --theme <...> --lang <...>` + `RUSTYFILES_LOOK=<addons folder>\look.json` (Open passes no file path); Remove runs catalog `uninstall` only if it starts with `--`, polls `running_in` ~3 s then `end_in` → `TerminateProcess`; generic add-on Update still does **not** stop a running process (`install_blocking` only special-cases hyperdrive/hyperdownload/hypersnip); `look.json` v1 schema/behaviour unchanged; no dialog env var/API | Compatible with rustypad 0.1.0; `remove_start_entries()` is RustyFiles' own-uninstall cleanup, not rustypad's | None for 0.1.0 |
-| `crates/rf-dialog`, `crates/rf-win/src/dialog_reg.rs`, `crates/rf-app/src/picker.rs` (observed 2026-12-27/28) | Per-user HKCU COM hook for `FileOpenDialog`/`FileSaveDialog` (`IFileOpenDialog`/`IFileSaveDialog`) → named pipe → `rustyfiles.exe --pick <pipe>` picker window; setting "rustyfiles in Open / Save dialogs" (default on for fresh installs); bypasses list, `RUSTYFILES_WINDOWS_DIALOG=1`, 32-bit/elevated apps | **Not an add-on API**, but intercepts any app using COM `IFileOpenDialog`/`IFileSaveDialog`; rustypad 0.1.0 uses legacy `comdlg32` so standard Windows dialog appears | Planned 0.2.0 switch of `src/file_dialog.rs` to COM `IFileOpenDialog`/`IFileSaveDialog`; verify hook ON/OFF, RustyFiles running/not, env caveat, Russian UI |
+| `crates/rf-dialog`, `crates/rf-win/src/dialog_reg.rs`, `crates/rf-app/src/picker.rs` (observed 2026-12-27/28; unchanged at 21:48–21:51 UTC check) | Per-user HKCU COM hook for `FileOpenDialog`/`FileSaveDialog` (`IFileOpenDialog`/`IFileSaveDialog`) → named pipe → `rustyfiles.exe --pick <pipe>` picker window; setting "rustyfiles in Open / Save dialogs" (default on for fresh installs); bypasses list, `RUSTYFILES_WINDOWS_DIALOG=1`, 32-bit/elevated apps | **Not an add-on API**, but intercepts any app using COM `IFileOpenDialog`/`IFileSaveDialog`; rustypad 0.1.0 used legacy `comdlg32` so the standard Windows dialog appeared | rustypad's uncommitted 0.2.0 working tree uses COM `IFileOpenDialog`/`IFileSaveDialog` and clears inherited `RUSTYFILES_CONFIG_DIR`/`RUSTYFILES_INSTANCE`/`RUSTYFILES_MULTI_INSTANCE` once at startup; live checks passed hook ON/OFF, EN/RU labels, Save As/overwrite, isolated-env routing, modality/Escape (2026-12-28); remaining live cases: RustyFiles not running, file selection in picker, isolated stand, lifecycle |
 | Catalog test constraints (audited at `fc08c41`) | `every_listed_add_on_names_a_logo…` requires an `https://` icon; `who_made_an_addon` requires `by: community` + `author`; search test asserts "hyper" returns exactly hyperdownload/hyperdrive/hypertask/hypersnip (rustypad is safe); `every_listed_add_on_locale…` applies only when `locales` is present (absent for rustypad) | Final entry satisfied all of them | Catalog tests with the final entry at `f93bce69` and `c34d2e7c`: 13 passed each (+ `who_made_an_addon` 1 each); earlier 13/13 at `fc08c41`; rerun after the next update |
 | `crates/rf-glass/src/engine.rs` (since `11c2033`) | Changed +63/-7 (commits `b9a34a3d`, `4f77a19a`, `ff20b630`: Windows 10/Dock glass internals) | No public API change; not in rustypad's pinned `rf-glass` rev (`d8a815d`) | Do **not** bump the pin blindly; keep `d8a815d` until a separate dependency task with material tests |
 | Workspace `Cargo.toml` | GPUI pins stay `gelenmedya/rf-gpui` rev `99997d0a547bdcf5295c26cd5b29f4f0e21166e0` (unchanged at `b7be8850`) | Upstream uses its own `rf-gpui` fork; rustypad stays on crates.io GPUI 0.3.0 + `gpui-component` 1.1.0 + local renderer patch | Keep the local renderer patch; revisit on any GPUI update |
@@ -212,12 +235,26 @@ next catalog update and replace the existing entry.
   `scripts/prepare-addon-entry.ps1` currently appends and needs an
   update/replace mode. Repository has no code signing and no ARM64 package
   claim.
-- Known post-acceptance gaps (planned 0.2.0, not implemented): RustyFiles
-  Open/Save picker via COM `IFileOpenDialog`/`IFileSaveDialog` (0.1.0 uses
-  legacy `comdlg32`); save safety (resolve symbolic links, update link target,
-  `ReplaceFileW` to preserve permissions/ACLs, regression tests).
+- Post-acceptance gaps: **implemented in the uncommitted 0.2.0 working tree
+  (2026-12-28, unreleased; version still 0.1.0)** — RustyFiles Open/Save picker
+  via COM `IFileOpenDialog`/`IFileSaveDialog` (0.1.0 used legacy `comdlg32`) and
+  save safety (resolve symbolic links/junctions, update the link target,
+  `ReplaceFileW` for existing Windows files; creation time/DACL/ADS/hidden
+  verified locally; hard links broken; EFS/owner/SACL not claimed). Full
+  `check.bat` passed locally on 2026-12-28 with 128 tests (77 unit + 29
+  `file_io` + 16 `recovery` + 6 `startup`); 8 file-symlink tests skipped on the
+  non-admin machine (error 1314); symlink coverage still needs a
+  CI/symlink-capable run; release/catalog update pending.
 
 ## Sources checked
+
+Fresh check 2026-12-27 21:48–21:51 UTC (GitHub API/raw; `main` identical to
+`b7be8850e69ed6e1def58d20178dfd16e7b3a38d`, 0 commits since the 21:25–21:33 UTC
+check; `docs/addons.md` unchanged since `52ab3c6c`; releases unchanged; hook
+source files `crates/rf-dialog`, `crates/rf-win/src/dialog_reg.rs`,
+`crates/rf-app/src/picker.rs` re-checked; RustyNotes
+`nilcasane/rustynotes` main `73d54b1088accca41f5e49a50deecf7e6ac27d46` checked
+for the environment-clearing behavior).
 
 Fresh check 2026-12-27 21:25–21:33 UTC (GitHub API/raw):
 

@@ -4,11 +4,12 @@ mod common;
 
 use std::fs;
 use std::io::Write;
+use std::path::Path;
 
 use common::TempDir;
 use rustypad::file_io::{
     ConflictKind, LineEnding, MAX_FILE_SIZE, ReadFileError, SaveError, SaveExpectation,
-    TextEncoding, read_text_file, write_text_file,
+    TextEncoding, read_text_file, same_file_path, write_text_file,
 };
 
 #[test]
@@ -512,4 +513,701 @@ fn saved_text_always_uses_the_requested_line_endings_and_bom() {
     )
     .unwrap();
     assert_eq!(fs::read(&path).unwrap(), b"a\nb\nc\n");
+}
+
+fn create_file_symlink(target: &Path, link: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        std::os::windows::fs::symlink_file(target, link)
+    }
+    #[cfg(not(windows))]
+    {
+        std::os::unix::fs::symlink(target, link)
+    }
+}
+
+/// Creates a file symlink or reports an explicit skip when Windows lacks the
+/// privilege (error 1314). A CI runner must never skip silently.
+fn file_symlink_or_skip(target: &Path, link: &Path, context: &str) -> bool {
+    match create_file_symlink(target, link) {
+        Ok(()) => true,
+        Err(error) if cfg!(windows) && error.raw_os_error() == Some(1314) => {
+            assert!(
+                std::env::var_os("CI").is_none() && std::env::var_os("GITHUB_ACTIONS").is_none(),
+                "{context}: symbolic links cannot be created in CI (Windows error 1314: {error})"
+            );
+            eprintln!(
+                "SKIP {context}: creating symbolic links needs Developer Mode or an administrator (Windows error 1314)"
+            );
+            false
+        }
+        Err(error) => panic!("{context}: could not create symbolic link: {error}"),
+    }
+}
+
+#[cfg(windows)]
+fn create_junction(link: &Path, target: &Path) {
+    use std::os::windows::process::CommandExt;
+    let mut command = std::process::Command::new("cmd");
+    command.arg("/C");
+    command.raw_arg(format!(
+        "mklink /J \"{}\" \"{}\"",
+        link.display(),
+        target.display()
+    ));
+    let status = command.status().expect("run mklink /J");
+    assert!(
+        status.success(),
+        "mklink /J failed for {link:?} -> {target:?}"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn junction_directories_are_followed_for_new_and_existing_files() {
+    let dir = TempDir::new("junction");
+    let real = dir.join("real-folder");
+    fs::create_dir(&real).unwrap();
+    let junction = dir.join("junction-folder");
+    create_junction(&junction, &real);
+
+    let via_junction = junction.join("note.txt");
+    let real_file = real.join("note.txt");
+    write_text_file(
+        &via_junction,
+        "first\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::Absent,
+    )
+    .expect("new file through a junction folder");
+    assert_eq!(fs::read_to_string(&real_file).unwrap(), "first\n");
+    assert!(same_file_path(&via_junction, &real_file));
+
+    let loaded = read_text_file(&via_junction).unwrap();
+    assert_eq!(loaded.text, "first\n");
+    assert!(loaded.fingerprint.resolved_target.is_some());
+    write_text_file(
+        &via_junction,
+        "second\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::Match(&loaded.fingerprint),
+    )
+    .unwrap();
+    assert_eq!(fs::read_to_string(&real_file).unwrap(), "second\n");
+    assert!(junction.is_dir());
+    assert_eq!(fs::read_dir(&real).unwrap().count(), 1);
+
+    write_text_file(
+        &via_junction,
+        "third\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::ConfirmedOverwrite,
+    )
+    .unwrap();
+    assert_eq!(fs::read_to_string(&real_file).unwrap(), "third\n");
+    assert!(junction.is_dir());
+    assert_eq!(fs::read_dir(&real).unwrap().count(), 1);
+}
+
+#[test]
+fn hard_link_alias_keeps_the_old_content_when_the_saved_name_is_replaced() {
+    let dir = TempDir::new("hardlink");
+    let path = dir.join("note.txt");
+    let alias = dir.join("alias.txt");
+    write_text_file(
+        &path,
+        "old\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::Absent,
+    )
+    .unwrap();
+    fs::hard_link(&path, &alias).unwrap();
+    let loaded = read_text_file(&path).unwrap();
+
+    write_text_file(
+        &path,
+        "new\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::Match(&loaded.fingerprint),
+    )
+    .unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "new\n");
+    assert_eq!(
+        fs::read_to_string(&alias).unwrap(),
+        "old\n",
+        "ReplaceFileW replaces the directory entry; other hard links keep the old content"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_replace_preserves_hidden_ads_acl_and_creation_time() {
+    use std::ffi::c_void;
+    use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::fs::MetadataExt;
+    use windows::Win32::Foundation::{HLOCAL, LocalFree};
+    use windows::Win32::Security::Authorization::{
+        ConvertSecurityDescriptorToStringSecurityDescriptorW, GetNamedSecurityInfoW,
+        SDDL_REVISION_1, SE_FILE_OBJECT,
+    };
+    use windows::Win32::Security::{DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR};
+    use windows::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_HIDDEN, FILE_FLAGS_AND_ATTRIBUTES, SetFileAttributesW,
+    };
+    use windows::core::{PCWSTR, PWSTR};
+
+    fn wide(path: &Path) -> Vec<u16> {
+        path.as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    }
+
+    fn dacl_sddl(path: &Path) -> String {
+        let path_w = wide(path);
+        let mut descriptor = PSECURITY_DESCRIPTOR(std::ptr::null_mut());
+        // SAFETY: path_w is NUL-terminated; descriptor is filled by Windows and
+        // freed below with LocalFree.
+        let result = unsafe {
+            GetNamedSecurityInfoW(
+                PCWSTR(path_w.as_ptr()),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                None,
+                None,
+                None,
+                None,
+                &mut descriptor,
+            )
+        };
+        assert_eq!(result.0, 0, "GetNamedSecurityInfoW failed: {result:?}");
+        let mut text = PWSTR(std::ptr::null_mut());
+        // SAFETY: descriptor is valid; the returned string is freed below.
+        let converted = unsafe {
+            ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                descriptor,
+                SDDL_REVISION_1,
+                DACL_SECURITY_INFORMATION,
+                &mut text,
+                None,
+            )
+        };
+        assert!(
+            converted.is_ok(),
+            "ConvertSecurityDescriptorToStringSecurityDescriptorW failed: {converted:?}"
+        );
+        // SAFETY: `text` is a valid NUL-terminated COM-allocated string.
+        let sddl = unsafe { text.to_string().expect("SDDL is valid UTF-16") };
+        // SAFETY: both pointers were allocated by the security APIs.
+        unsafe {
+            let _ = LocalFree(Some(HLOCAL(text.0 as *mut c_void)));
+            let _ = LocalFree(Some(HLOCAL(descriptor.0)));
+        }
+        sddl
+    }
+
+    fn set_attributes(path: &Path, attributes: u32) {
+        let path_w = wide(path);
+        // SAFETY: path_w is NUL-terminated and attributes is a valid flag set.
+        unsafe {
+            SetFileAttributesW(
+                PCWSTR(path_w.as_ptr()),
+                FILE_FLAGS_AND_ATTRIBUTES(attributes),
+            )
+        }
+        .expect("set file attributes");
+    }
+
+    let dir = TempDir::new("replace-metadata");
+    let path = dir.join("preserved.txt");
+    write_text_file(
+        &path,
+        "before\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::Absent,
+    )
+    .unwrap();
+    let created_before = fs::metadata(&path).unwrap().created().unwrap();
+    let attributes_before = fs::metadata(&path).unwrap().file_attributes();
+    set_attributes(&path, attributes_before | FILE_ATTRIBUTE_HIDDEN.0);
+
+    let stream = format!("{}:rustypad-test", path.display());
+    fs::write(&stream, b"alternate stream data").unwrap();
+
+    let sddl_initial = dacl_sddl(&path);
+    let status = std::process::Command::new("icacls")
+        .arg(&path)
+        .args(["/grant", "*S-1-5-32-545:(R)"])
+        .status()
+        .expect("run icacls");
+    assert!(status.success(), "icacls /grant failed");
+    let sddl_before = dacl_sddl(&path);
+    assert_ne!(
+        sddl_before, sddl_initial,
+        "the test ACE must change the DACL"
+    );
+
+    // Make sure a newly created temporary file would have a later creation time.
+    std::thread::sleep(std::time::Duration::from_millis(40));
+    let loaded = read_text_file(&path).unwrap();
+    write_text_file(
+        &path,
+        "after\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::Match(&loaded.fingerprint),
+    )
+    .unwrap();
+
+    assert_eq!(fs::read_to_string(&path).unwrap(), "after\n");
+    let meta = fs::metadata(&path).unwrap();
+    assert_eq!(
+        meta.created().unwrap(),
+        created_before,
+        "ReplaceFileW must preserve the creation time"
+    );
+    assert_ne!(
+        meta.file_attributes() & FILE_ATTRIBUTE_HIDDEN.0,
+        0,
+        "ReplaceFileW must preserve the hidden attribute"
+    );
+    assert_eq!(
+        dacl_sddl(&path),
+        sddl_before,
+        "ReplaceFileW must preserve the DACL"
+    );
+    assert_eq!(
+        fs::read(&stream).unwrap(),
+        b"alternate stream data",
+        "ReplaceFileW must preserve alternate data streams"
+    );
+    let names: Vec<_> = fs::read_dir(dir.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(names, vec![std::ffi::OsString::from("preserved.txt")]);
+
+    set_attributes(&path, attributes_before & !FILE_ATTRIBUTE_HIDDEN.0);
+}
+
+#[test]
+fn symlinked_files_update_the_target_and_keep_the_link() {
+    let dir = TempDir::new("symlink-save");
+    let real = dir.join("real.txt");
+    fs::write(&real, "v1\n").unwrap();
+    let link = dir.join("link.txt");
+    if !file_symlink_or_skip(&real, &link, "symlink save") {
+        return;
+    }
+    assert!(
+        fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert!(same_file_path(&link, &real));
+
+    let loaded = read_text_file(&link).unwrap();
+    assert_eq!(loaded.text, "v1\n");
+    assert!(loaded.fingerprint.resolved_target.is_some());
+    let saved = write_text_file(
+        &link,
+        "v2\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::Match(&loaded.fingerprint),
+    )
+    .unwrap();
+    assert_eq!(fs::read_to_string(&real).unwrap(), "v2\n");
+    assert_eq!(fs::read_to_string(&link).unwrap(), "v2\n");
+    assert!(
+        fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read_link(&link).unwrap(), real);
+    assert_eq!(
+        saved.resolved_target, loaded.fingerprint.resolved_target,
+        "the resolved target stays the same"
+    );
+    assert_eq!(
+        fs::read_dir(dir.path()).unwrap().count(),
+        2,
+        "no temporary files are left behind"
+    );
+
+    // An external edit at the target is still detected through the link.
+    fs::write(&real, "edited elsewhere\n").unwrap();
+    let error = write_text_file(
+        &link,
+        "my edit\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::Match(&saved),
+    )
+    .unwrap_err();
+    assert_eq!(error, SaveError::Conflict(ConflictKind::ModifiedExternally));
+    assert_eq!(fs::read_to_string(&real).unwrap(), "edited elsewhere\n");
+    assert!(
+        fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+}
+
+#[test]
+fn relative_and_chained_symlinks_update_the_real_file() {
+    let dir = TempDir::new("symlink-chain");
+    let real = dir.join("real.txt");
+    fs::write(&real, "v1\n").unwrap();
+    let relative = dir.join("relative.txt");
+    if !file_symlink_or_skip(Path::new("real.txt"), &relative, "relative symlink") {
+        return;
+    }
+    let chain = dir.join("chain.txt");
+    create_file_symlink(Path::new("relative.txt"), &chain).unwrap();
+
+    let loaded = read_text_file(&chain).unwrap();
+    let saved = write_text_file(
+        &chain,
+        "v2\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::Match(&loaded.fingerprint),
+    )
+    .unwrap();
+    assert_eq!(fs::read_to_string(&real).unwrap(), "v2\n");
+    assert_eq!(saved.resolved_target, loaded.fingerprint.resolved_target);
+    assert!(
+        fs::symlink_metadata(&relative)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert!(
+        fs::symlink_metadata(&chain)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read_link(&relative).unwrap(), Path::new("real.txt"));
+    assert_eq!(fs::read_link(&chain).unwrap(), Path::new("relative.txt"));
+}
+
+#[test]
+fn cross_folder_symlink_updates_the_target_folder_without_debris_by_the_link() {
+    let dir = TempDir::new("symlink-cross-folder");
+    let link_folder = dir.join("links");
+    let target_folder = dir.join("targets");
+    fs::create_dir(&link_folder).unwrap();
+    fs::create_dir(&target_folder).unwrap();
+    let target = target_folder.join("real.txt");
+    fs::write(&target, "v1\n").unwrap();
+    let link = link_folder.join("note-link.txt");
+    if !file_symlink_or_skip(&target, &link, "cross-folder symlink") {
+        return;
+    }
+
+    let loaded = read_text_file(&link).unwrap();
+    let saved = write_text_file(
+        &link,
+        "v2\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::Match(&loaded.fingerprint),
+    )
+    .unwrap();
+    assert_eq!(fs::read_to_string(&target).unwrap(), "v2\n");
+    assert!(
+        fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert!(
+        saved
+            .resolved_target
+            .as_deref()
+            .is_some_and(|path| path.ends_with(Path::new("targets").join("real.txt")))
+    );
+    assert_eq!(
+        fs::read_dir(&link_folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect::<Vec<_>>(),
+        vec![std::ffi::OsString::from("note-link.txt")],
+        "the temp file must not be created beside the link"
+    );
+    assert_eq!(
+        fs::read_dir(&target_folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect::<Vec<_>>(),
+        vec![std::ffi::OsString::from("real.txt")]
+    );
+
+    write_text_file(
+        &link,
+        "v3\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::ConfirmedOverwrite,
+    )
+    .unwrap();
+    assert_eq!(fs::read_to_string(&target).unwrap(), "v3\n");
+    assert!(
+        fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read_dir(&link_folder).unwrap().count(), 1);
+    assert_eq!(fs::read_dir(&target_folder).unwrap().count(), 1);
+}
+
+#[test]
+fn save_as_over_an_existing_symlink_updates_the_target_and_keeps_the_link() {
+    let dir = TempDir::new("symlink-save-as");
+    let real = dir.join("real.txt");
+    fs::write(&real, "v1\n").unwrap();
+    let link = dir.join("link.txt");
+    if !file_symlink_or_skip(&real, &link, "save as over symlink") {
+        return;
+    }
+
+    write_text_file(
+        &link,
+        "replaced\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::ConfirmedOverwrite,
+    )
+    .unwrap();
+    assert_eq!(fs::read_to_string(&real).unwrap(), "replaced\n");
+    assert!(
+        fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read_link(&link).unwrap(), real);
+}
+
+#[test]
+fn a_retargeted_symlink_is_a_conflict_and_the_new_target_is_not_written() {
+    let dir = TempDir::new("symlink-retarget");
+    let first = dir.join("first.txt");
+    let second = dir.join("second.txt");
+    fs::write(&first, "same\n").unwrap();
+    fs::write(&second, "same\n").unwrap();
+    let first_modified = fs::metadata(&first).unwrap().modified().unwrap();
+    let second_file = fs::OpenOptions::new().write(true).open(&second).unwrap();
+    second_file.set_modified(first_modified).unwrap();
+    drop(second_file);
+
+    let link = dir.join("link.txt");
+    if !file_symlink_or_skip(&first, &link, "symlink retarget") {
+        return;
+    }
+    let loaded = read_text_file(&link).unwrap();
+    fs::remove_file(&link).unwrap();
+    create_file_symlink(&second, &link).unwrap();
+
+    let error = write_text_file(
+        &link,
+        "new content\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::Match(&loaded.fingerprint),
+    )
+    .unwrap_err();
+    assert_eq!(error, SaveError::Conflict(ConflictKind::Retargeted));
+    assert_eq!(error.conflict_kind(), Some(ConflictKind::Retargeted));
+    assert_eq!(fs::read_to_string(&first).unwrap(), "same\n");
+    assert_eq!(fs::read_to_string(&second).unwrap(), "same\n");
+    assert!(
+        fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read_link(&link).unwrap(), second);
+}
+
+#[test]
+#[allow(
+    clippy::permissions_set_readonly_false,
+    reason = "clears the read-only attribute so the temporary directory can be removed"
+)]
+fn a_read_only_target_behind_a_symlink_is_refused() {
+    let dir = TempDir::new("symlink-readonly");
+    let real = dir.join("real.txt");
+    fs::write(&real, "keep\n").unwrap();
+    let link = dir.join("link.txt");
+    if !file_symlink_or_skip(&real, &link, "read-only symlink target") {
+        return;
+    }
+    let mut permissions = fs::metadata(&real).unwrap().permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&real, permissions).unwrap();
+    let loaded = read_text_file(&link).unwrap();
+
+    for expectation in [
+        SaveExpectation::Match(&loaded.fingerprint),
+        SaveExpectation::ConfirmedOverwrite,
+    ] {
+        let error = write_text_file(
+            &link,
+            "overwrite\n",
+            LineEnding::Lf,
+            TextEncoding::Utf8,
+            expectation,
+        )
+        .unwrap_err();
+        assert_eq!(error, SaveError::ReadOnly(link.clone()));
+    }
+    assert_eq!(fs::read_to_string(&real).unwrap(), "keep\n");
+    assert!(
+        fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+
+    let mut permissions = fs::metadata(&real).unwrap().permissions();
+    permissions.set_readonly(false);
+    fs::set_permissions(&real, permissions).unwrap();
+}
+
+#[test]
+fn a_dangling_symlink_is_kept_and_its_target_can_be_created() {
+    let dir = TempDir::new("symlink-dangling");
+    let target = dir.join("target.txt");
+    let link = dir.join("link.txt");
+    if !file_symlink_or_skip(&target, &link, "dangling symlink") {
+        return;
+    }
+    assert_eq!(
+        read_text_file(&link).unwrap_err(),
+        ReadFileError::NotFound(link.clone())
+    );
+
+    write_text_file(
+        &link,
+        "created\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::Absent,
+    )
+    .unwrap();
+    assert_eq!(fs::read_to_string(&target).unwrap(), "created\n");
+    assert!(
+        fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read_link(&link).unwrap(), target);
+    assert!(same_file_path(&link, &target));
+
+    let loaded = read_text_file(&link).unwrap();
+    fs::remove_file(&target).unwrap();
+    let error = write_text_file(
+        &link,
+        "x\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::Match(&loaded.fingerprint),
+    )
+    .unwrap_err();
+    assert_eq!(error, SaveError::Conflict(ConflictKind::DeletedExternally));
+    assert!(!target.exists());
+    assert!(
+        fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+
+    write_text_file(
+        &link,
+        "recreated\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::ConfirmedOverwrite,
+    )
+    .unwrap();
+    assert_eq!(fs::read_to_string(&target).unwrap(), "recreated\n");
+    assert!(
+        fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+
+    let missing_dir_target = dir.join("missing-folder").join("target.txt");
+    let link_to_missing_folder = dir.join("link-to-missing-folder.txt");
+    create_file_symlink(&missing_dir_target, &link_to_missing_folder).unwrap();
+    let error = write_text_file(
+        &link_to_missing_folder,
+        "x\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::Absent,
+    )
+    .unwrap_err();
+    assert_eq!(
+        error,
+        SaveError::ParentMissing(link_to_missing_folder.clone())
+    );
+    assert!(
+        fs::symlink_metadata(&link_to_missing_folder)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert!(!missing_dir_target.exists());
+}
+
+#[test]
+fn a_symlink_loop_is_rejected_and_links_are_left_untouched() {
+    let dir = TempDir::new("symlink-loop");
+    let first = dir.join("first.txt");
+    let second = dir.join("second.txt");
+    if !file_symlink_or_skip(&second, &first, "symlink loop") {
+        return;
+    }
+    create_file_symlink(&first, &second).unwrap();
+
+    let error = write_text_file(
+        &first,
+        "x\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::Absent,
+    )
+    .unwrap_err();
+    assert_eq!(error, SaveError::SymlinkLoop(first.clone()));
+    assert!(
+        fs::symlink_metadata(&first)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert!(
+        fs::symlink_metadata(&second)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert!(!error.user_message().is_empty());
 }

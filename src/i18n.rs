@@ -187,6 +187,8 @@ pub enum Key {
     ConflictDeletedTitle,
     /// Appeared conflict title.
     ConflictAppearedTitle,
+    /// Retargeted symbolic link conflict title.
+    ConflictRetargetedTitle,
     /// Native Open dialog title.
     DialogOpenTitle,
     /// Native Save As dialog title.
@@ -259,6 +261,7 @@ impl Key {
         Key::ConflictModifiedTitle,
         Key::ConflictDeletedTitle,
         Key::ConflictAppearedTitle,
+        Key::ConflictRetargetedTitle,
         Key::DialogOpenTitle,
         Key::DialogSaveAsTitle,
         Key::FilterTextFiles,
@@ -409,6 +412,8 @@ pub fn text(language: Language, key: Key) -> &'static str {
         (Ru, ConflictDeletedTitle) => "Файла больше нет",
         (En, ConflictAppearedTitle) => "File already exists",
         (Ru, ConflictAppearedTitle) => "Файл уже существует",
+        (En, ConflictRetargetedTitle) => "Link points to a different file",
+        (Ru, ConflictRetargetedTitle) => "Ссылка указывает на другой файл",
         (En, DialogOpenTitle) => "Open",
         (Ru, DialogOpenTitle) => "Открыть",
         (En, DialogSaveAsTitle) => "Save As",
@@ -464,6 +469,18 @@ pub fn conflict_appeared_message(language: Language, name: &str) -> String {
         ),
         Language::Ru => format!(
             "Файл «{name}» уже существует в этой папке.\n\nrustypad не стал его перезаписывать. Выберите «Перезаписать», чтобы заменить его, или «Отмена», чтобы сохранить оба файла."
+        ),
+    }
+}
+
+/// Retargeted-symbolic-link conflict message.
+pub fn conflict_retargeted_message(language: Language, name: &str) -> String {
+    match language {
+        Language::En => format!(
+            "\"{name}\" is a symbolic link whose target changed outside rustypad since you opened or last saved it.\n\nrustypad did not write to the new target. Reload from Disk loads the current link target and discards your edits here; Cancel keeps your document open so you can use Save As to save it to another file."
+        ),
+        Language::Ru => format!(
+            "Файл «{name}» — это символическая ссылка, цель которой изменилась вне rustypad после открытия или последнего сохранения.\n\nrustypad не стал записывать данные в новую цель. «Загрузить с диска» загрузит текущую цель ссылки и отменит ваши правки здесь; «Отмена» оставит документ открытым, чтобы вы могли сохранить его в другой файл через «Сохранить как»."
         ),
     }
 }
@@ -556,6 +573,9 @@ pub fn save_error_message(language: Language, error: &SaveError) -> String {
             SaveError::Conflict(crate::file_io::ConflictKind::Appeared) => {
                 "По этому пути уже существует файл.\n\nrustypad не стал его перезаписывать. Выберите «Всё равно перезаписать», чтобы заменить его, или «Отмена».".to_string()
             }
+            SaveError::Conflict(crate::file_io::ConflictKind::Retargeted) => {
+                "Символическая ссылка теперь указывает на другой файл, чем при открытии или последнем сохранении этого документа.\n\nrustypad не стал записывать данные в новую цель. «Загрузить с диска» загрузит текущую цель ссылки и отменит ваши правки здесь; «Отмена» оставит документ открытым, чтобы вы могли сохранить его в другой файл через «Сохранить как».".to_string()
+            }
             SaveError::IsDirectory(path) => {
                 format!("Это папка, а не файл.\n\n{}", path.display())
             }
@@ -570,6 +590,25 @@ pub fn save_error_message(language: Language, error: &SaveError) -> String {
             SaveError::ParentMissing(path) => format!(
                 "Папка для этого файла не существует.\n\n{}\n\nСначала создайте папку или выберите другое место.",
                 path.display()
+            ),
+            SaveError::SymlinkLoop(path) => format!(
+                "Этот путь — символическая ссылка, которая указывает сама на себя или образует цикл.\n\n{}\n\nrustypad не трогал ни ссылку, ни её цели. Исправьте или удалите ссылку в Проводнике и попробуйте снова.",
+                path.display()
+            ),
+            SaveError::ReplaceRemoveFailed { path, temp } => format!(
+                "Windows не смог удалить старый файл при его замене (ошибка 1175).\n\n{}\n\nОба файла сохранили свои имена. Новый текст сохранён во временном файле:\n{}\n\nИсходный файл не изменён. Проверьте папку и права на неё, затем попробуйте сохранить снова или используйте «Сохранить как», чтобы записать текст в другое место.",
+                path.display(),
+                temp.display()
+            ),
+            SaveError::ReplaceMoveFailed { path, temp } => format!(
+                "Windows не смог переместить файл замены на место (ошибка 1176).\n\n{}\n\nНовый текст сохранён во временном файле:\n{}\n\nТак как резервная копия не запрашивалась, исходный файл по пути выше мог исчезнуть или остаться со старым текстом. Проверьте папку перед следующей попыткой или используйте «Сохранить как», чтобы записать текст в другой файл.",
+                path.display(),
+                temp.display()
+            ),
+            SaveError::ReplaceIncomplete { path, temp } => format!(
+                "Windows не смог завершить замену файла (ошибка 1177).\n\n{}\n\nНовый текст сохранён во временном файле:\n{}\n\nWindows также переименовал исходный файл в этой же папке (новое имя неизвестно). Проверьте папку перед следующей попыткой или используйте «Сохранить как», чтобы записать текст в другой файл.",
+                path.display(),
+                temp.display()
             ),
             SaveError::Io { path, message } => format!(
                 "Не удалось сохранить файл.\n\n{}\n\n{message}",
@@ -655,7 +694,34 @@ mod tests {
         assert!(ru.contains("не найден"));
         let save = SaveError::Conflict(ConflictKind::ModifiedExternally);
         assert!(save_error_message(Language::Ru, &save).contains("изменился на диске"));
-        let save = SaveError::ReadOnly(path);
+        let save = SaveError::ReadOnly(path.clone());
         assert!(save_error_message(Language::Ru, &save).contains("файл.txt"));
+        let retargeted = SaveError::Conflict(ConflictKind::Retargeted);
+        assert!(save_error_message(Language::En, &retargeted).contains("different file"));
+        assert!(save_error_message(Language::Ru, &retargeted).contains("другой файл"));
+        assert_ne!(
+            conflict_retargeted_message(Language::En, "a.txt"),
+            conflict_retargeted_message(Language::Ru, "a.txt")
+        );
+        let temp = std::path::PathBuf::from(r"C:\Notes\.файл.txt.rustypad-1-0.tmp");
+        for error in [
+            SaveError::SymlinkLoop(path.clone()),
+            SaveError::ReplaceRemoveFailed {
+                path: path.clone(),
+                temp: temp.clone(),
+            },
+            SaveError::ReplaceMoveFailed {
+                path: path.clone(),
+                temp: temp.clone(),
+            },
+            SaveError::ReplaceIncomplete {
+                path: path.clone(),
+                temp: temp.clone(),
+            },
+        ] {
+            for language in [Language::En, Language::Ru] {
+                assert!(!save_error_message(language, &error).is_empty());
+            }
+        }
     }
 }

@@ -112,9 +112,17 @@ cargo build --release --locked
   the UI thread every ≤2 s while typing/paused (large 16 MiB documents may
   jank; not benchmarked).
 - Single window/document; 0.1.0 is listed in RustyFiles (experimental, PR
-  #7018 merged 2026-12-27). Planned 0.2.0 items (RustyFiles-style COM file
-  dialogs, save safety, tabs/find-replace/line numbers) are not implemented
-  yet.
+  #7018 merged 2026-12-27). Uncommitted 0.2.0 working-tree items (2026-12-28):
+  RustyFiles-style COM file dialogs (`IFileOpenDialog`/`IFileSaveDialog`,
+  RustyFiles picker via its per-user hook when enabled, startup clears
+  inherited `RUSTYFILES_CONFIG_DIR`/`RUSTYFILES_INSTANCE`/
+  `RUSTYFILES_MULTI_INSTANCE`) and symlink-aware/`ReplaceFileW` save safety
+  (retargeted-link conflict dialog has only Cancel + Reload from Disk) are
+  implemented and locally tested (full `check.bat` passed; 128 tests; 8
+  file-symlink tests skipped on the non-admin machine; reviewer APPROVE, no
+  BLOCKER/HIGH/MEDIUM). Tabs/find-replace/line numbers and the rest of the
+  Everyday comfort features are still planned/not implemented; nothing is
+  released yet (version still 0.1.0).
 - Windows DPI 125/150%, physical Cyrillic/IME and real drag/snap remain manual
   checklist items unless explicitly verified.
 - Local GPUI renderer patch is required for HyperGlass on official GPUI 0.3.0;

@@ -20,7 +20,7 @@ fresh upstream audit at `fc08c41` (2026-12-27), catalog patch/tests at
 `f93bce69` and `c34d2e7c`, PR merged 2026-12-27T21:05:44Z, post-merge check at
 `b7be8850`.
 
-## Next version (0.2.0) — maintainer requirements (not implemented yet)
+## Next version (0.2.0) — maintainer requirements (in progress; release and catalog update not done yet)
 
 - Change the existing `rustypad` entry in `addons.json` in place: new `version`,
   release URL, SHA-256 and size (do **not** append a duplicate entry).
@@ -39,7 +39,20 @@ fresh upstream audit at `fc08c41` (2026-12-27), catalog patch/tests at
 - Maintainer feedback also requests save safety in the next release: resolve
   symbolic links and preserve hand-set permissions (`ReplaceFileW` for existing
   files), with regression tests; plus the RustyFiles-style Open/Save picker is
-  a known 0.1.0 gap. Both are **planned 0.2.0 work, not implemented**.
+  a known 0.1.0 gap. **Status 2026-12-28:** both are implemented in the
+  uncommitted 0.2.0 working tree (base HEAD `d674dd6`): COM
+  `IFileOpenDialog`/`IFileSaveDialog` dialogs (RustyFiles picker when its
+  per-user hook is enabled; 8 live scenarios passed) and symlink/junction-aware
+  saving with `ReplaceFileW` (creation time/DACL/ADS/hidden verified locally;
+  hard links broken; retarget conflict; error mapping; temp path shown without
+  the `\\?\` prefix). Local verification: full `check.bat` passed on 2026-12-28
+  with 128 tests (77 unit + 29 `file_io` + 16 `recovery` + 6 `startup`,
+  including a cross-folder symlink test); **8 file-symlink tests skipped** on
+  this non-admin machine (Windows error 1314) and still to run on a
+  symlink-capable machine/CI; independent reviewer APPROVE (no
+  BLOCKER/HIGH/MEDIUM). Not yet released; the version is still `0.1.0`;
+  release, catalog PR and VirusTotal link are still pending. Details in
+  `docs/PROJECT_STATUS.md` "0.2.0 work in progress".
 
 ## PR title (historical, merged as PR #7018)
 
@@ -348,8 +361,15 @@ For the next version the existing entry must be replaced, not appended:
       2026-12-27T21:05:44Z; entry reformatted only in `471d0a4c`; listed as
       experimental.
 
-## Checklist for the next catalog update (0.2.0, not started)
+## Checklist for the next catalog update (0.2.0, in progress; not released)
 
+- [x] Implement the dialog/save fixes in the working tree (COM
+      `IFileOpenDialog`/`IFileSaveDialog` dialogs and symlink-aware/
+      `ReplaceFileW` saves; 2026-12-28, uncommitted on base HEAD `d674dd6`).
+- [ ] Run the 8 file-symlink tests on a symlink-capable machine/CI (Developer
+      Mode or elevated; skipped locally with Windows error 1314); manual checks;
+      commit the working tree (automated `check.bat` passed 2026-12-28 with 128
+      tests; reviewer APPROVE, no BLOCKER/HIGH/MEDIUM).
 - [ ] Bump version, commit on `main`, tag `vX.Y.Z`; let tag-triggered
       `release.yml` build/publish the new ZIP and assets.
 - [ ] Update `scripts\prepare-addon-entry.ps1` to replace the existing entry

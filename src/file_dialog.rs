@@ -1,11 +1,14 @@
 //! Native Windows Open and Save As dialogs.
 //!
-//! The classic Explorer-style common dialogs (`GetOpenFileNameW` /
-//! `GetSaveFileNameW` from `comdlg32`) are used directly through the official
-//! `windows` crate. They are modal to the rustypad window, support Unicode and
-//! long buffers, and work reliably across Windows 11 builds. On the Windows 11
-//! build used for development the newer `IFileDialog` Common Item Dialog blocks
-//! before creating a window, so it is not used.
+//! The modern Common Item Dialogs (`IFileOpenDialog` / `IFileSaveDialog` from
+//! the Windows Shell) are used through the official `windows` crate. They are
+//! modal to the rustypad window, support Unicode paths, localized titles and
+//! filters, an initial folder and file name, and the standard overwrite
+//! prompt. Because these are the modern COM dialogs, RustyFiles' optional
+//! per-user "Open / Save dialogs" integration can present its own picker
+//! instead when the user has enabled it; otherwise Windows' own dialog is
+//! shown. (That integration is not a documented add-on API; rustypad simply
+//! uses the standard Windows dialogs.)
 //!
 //! Each dialog runs on a dedicated STA thread while the caller waits on a GPUI
 //! background task, keeping the UI thread free. On non-Windows targets the
@@ -13,24 +16,23 @@
 
 #[cfg(windows)]
 mod imp {
-    use std::ffi::c_void;
-    use std::mem::size_of;
-    use std::os::windows::ffi::OsStringExt;
-    use std::path::PathBuf;
+    use std::ffi::{OsString, c_void};
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use std::path::{Path, PathBuf};
 
     use windows::Win32::Foundation::HWND;
     use windows::Win32::System::Com::{
-        COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance,
+        CoInitializeEx, CoTaskMemFree, CoUninitialize,
     };
-    use windows::Win32::UI::Controls::Dialogs::{
-        GetOpenFileNameW, GetSaveFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_HIDEREADONLY,
-        OFN_NOCHANGEDIR, OFN_NOREADONLYRETURN, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST,
-        OPENFILENAMEW,
+    use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+    use windows::Win32::UI::Shell::{
+        FILEOPENDIALOGOPTIONS, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR,
+        FOS_NOREADONLYRETURN, FOS_OVERWRITEPROMPT, FOS_PATHMUSTEXIST, FileOpenDialog,
+        FileSaveDialog, IFileDialog, IFileOpenDialog, IFileSaveDialog, IShellItem,
+        SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
     };
     use windows::core::{PCWSTR, PWSTR};
-
-    /// Maximum number of UTF-16 code units in the returned path buffer.
-    const PATH_BUFFER_LEN: usize = 32_768;
 
     const TEXT_FILTER_SPEC: &str = "*.txt;*.md;*.log;*.csv;*.json;*.toml;*.xml;*.yaml;*.yml";
     const ALL_FILES_SPEC: &str = "*.*";
@@ -39,40 +41,66 @@ mod imp {
         text.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
-    /// Builds the double-NUL-terminated filter block used by common dialogs.
-    fn filter_block(pairs: &[(&str, &str)]) -> Vec<u16> {
-        let mut block = Vec::new();
-        for (label, spec) in pairs {
-            block.extend(label.encode_utf16());
-            block.push(0);
-            block.extend(spec.encode_utf16());
-            block.push(0);
-        }
-        block.push(0);
-        block
+    /// Converts a folder path to NUL-terminated UTF-16 for
+    /// `SHCreateItemFromParsingName`, which rejects `\\?\` verbatim paths.
+    /// `\\?\UNC\server\share` becomes `\\server\share` and `\\?\C:\...`
+    /// becomes `C:\...`.
+    fn shell_parsing_path(path: &Path) -> Vec<u16> {
+        const VERBATIM: [u16; 4] = [b'\\' as u16, b'\\' as u16, b'?' as u16, b'\\' as u16];
+        const UNC: [u16; 4] = [b'U' as u16, b'N' as u16, b'C' as u16, b'\\' as u16];
+        let units: Vec<u16> = path.as_os_str().encode_wide().collect();
+        let normalized = if units.starts_with(&VERBATIM) {
+            let rest = &units[VERBATIM.len()..];
+            let is_unc = rest.len() >= UNC.len()
+                && rest[..UNC.len()]
+                    .iter()
+                    .zip(UNC.iter())
+                    .all(|(unit, expected)| {
+                        *unit < 128
+                            && *expected < 128
+                            && (*unit as u8).eq_ignore_ascii_case(&(*expected as u8))
+                    });
+            if is_unc {
+                let mut out = vec![b'\\' as u16, b'\\' as u16];
+                out.extend_from_slice(&rest[UNC.len()..]);
+                out
+            } else {
+                rest.to_vec()
+            }
+        } else {
+            units
+        };
+        normalized.into_iter().chain(std::iter::once(0)).collect()
     }
 
-    /// Reads the selected path from a UTF-16, NUL-terminated dialog buffer.
-    fn path_from_buffer(buffer: &[u16]) -> Option<PathBuf> {
-        let end = buffer.iter().position(|&unit| unit == 0)?;
-        if end == 0 {
-            return None;
-        }
-        Some(PathBuf::from(std::ffi::OsString::from_wide(&buffer[..end])))
+    /// One filter pair with owned, NUL-terminated UTF-16 buffers. The buffers
+    /// must stay alive while `COMDLG_FILTERSPEC` pointers refer to them.
+    struct Filter {
+        name: Vec<u16>,
+        spec: Vec<u16>,
     }
 
-    fn fill_buffer(buffer: &mut [u16], initial: &str) {
-        buffer.fill(0);
-        for (slot, unit) in buffer.iter_mut().zip(initial.encode_utf16()) {
-            *slot = unit;
-        }
-        if let Some(last) = buffer.last_mut() {
-            *last = 0;
+    impl Filter {
+        fn new(name: &str, spec: &str) -> Self {
+            Self {
+                name: wide(name),
+                spec: wide(spec),
+            }
         }
     }
 
-    fn hwnd(owner: Option<isize>) -> HWND {
-        owner.map_or_else(HWND::default, |raw| HWND(raw as *mut c_void))
+    fn filter_specs(filters: &[Filter]) -> Vec<COMDLG_FILTERSPEC> {
+        filters
+            .iter()
+            .map(|filter| COMDLG_FILTERSPEC {
+                pszName: PCWSTR(filter.name.as_ptr()),
+                pszSpec: PCWSTR(filter.spec.as_ptr()),
+            })
+            .collect()
+    }
+
+    fn owner_hwnd(owner: Option<isize>) -> Option<HWND> {
+        owner.map(|raw| HWND(raw as *mut c_void))
     }
 
     /// Runs `f` on a fresh STA thread with COM initialized.
@@ -98,10 +126,76 @@ mod imp {
         worker.join().ok().flatten()
     }
 
-    fn initial_dir_wide(start_dir: Option<&std::path::Path>) -> Vec<u16> {
-        match start_dir.filter(|path| path.is_dir()) {
-            Some(dir) => wide(&dir.to_string_lossy()),
-            None => Vec::new(),
+    /// Applies the localized title, filters, initial folder/file name, and
+    /// dialog options shared by Open and Save As.
+    ///
+    /// # Safety
+    /// The caller must have initialized COM on this thread (STA) and the
+    /// dialog must be a valid `IFileDialog` proxy created on this thread.
+    unsafe fn configure_dialog(
+        dialog: &IFileDialog,
+        title: &str,
+        file_name: Option<&str>,
+        start_dir: Option<&Path>,
+        filters: &[Filter],
+        required_options: FILEOPENDIALOGOPTIONS,
+    ) -> windows::core::Result<()> {
+        let title_wide = wide(title);
+        // SAFETY: `title_wide` is NUL-terminated and outlives the call.
+        unsafe { dialog.SetTitle(PCWSTR(title_wide.as_ptr()))? };
+
+        let specs = filter_specs(filters);
+        // SAFETY: `specs` points into `filters`, whose UTF-16 buffers are
+        // NUL-terminated and stay alive until after `Show` returns.
+        unsafe { dialog.SetFileTypes(&specs)? };
+        // SAFETY: 1 is the first registered filter.
+        unsafe { dialog.SetFileTypeIndex(1)? };
+
+        if let Some(name) = file_name {
+            let name_wide = wide(name);
+            // SAFETY: `name_wide` is NUL-terminated and outlives the call.
+            unsafe { dialog.SetFileName(PCWSTR(name_wide.as_ptr()))? };
+        }
+
+        if let Some(dir) = start_dir.filter(|dir| dir.is_dir()) {
+            let dir_wide = shell_parsing_path(dir);
+            // SAFETY: `dir_wide` is NUL-terminated and outlives the call.
+            // Failure to create a shell item (for example a folder that
+            // vanished) simply leaves Windows' default starting folder.
+            if let Ok(item) = unsafe {
+                SHCreateItemFromParsingName::<_, _, IShellItem>(PCWSTR(dir_wide.as_ptr()), None)
+            } {
+                // SAFETY: `item` is a valid shell item on this thread.
+                let _ = unsafe { dialog.SetFolder(&item) };
+            }
+        }
+
+        // Preserve Windows' defaults (for example the overwrite prompt on Save
+        // dialogs) and add our required flags.
+        // SAFETY: `dialog` is a valid IFileDialog proxy on this STA thread.
+        let current = unsafe { dialog.GetOptions() }.unwrap_or_default();
+        // SAFETY: Valid dialog proxy on this thread.
+        unsafe { dialog.SetOptions(current | required_options)? };
+        Ok(())
+    }
+
+    /// Reads the selected filesystem path from a shell item.
+    fn item_path(item: &IShellItem) -> Option<PathBuf> {
+        // SAFETY: `item` is a valid shell item. A successful
+        // `GetDisplayName` returns a NUL-terminated UTF-16 string allocated
+        // with the COM task allocator, freed below.
+        let name: PWSTR = unsafe { item.GetDisplayName(SIGDN_FILESYSPATH) }.ok()?;
+        // SAFETY: `name` is a valid NUL-terminated COM-allocated string until
+        // `CoTaskMemFree`; it is copied before being freed.
+        unsafe {
+            let units = name.as_wide();
+            let path = if units.is_empty() {
+                None
+            } else {
+                Some(PathBuf::from(OsString::from_wide(units)))
+            };
+            CoTaskMemFree(Some(name.0 as *const c_void));
+            path
         }
     }
 
@@ -122,43 +216,41 @@ mod imp {
         text_filter_label: String,
         all_files_label: String,
     ) -> Option<PathBuf> {
-        let filters = filter_block(&[
-            (&text_filter_label, TEXT_FILTER_SPEC),
-            (&all_files_label, ALL_FILES_SPEC),
-        ]);
-        let title = wide(&title);
-        let initial_dir = initial_dir_wide(start_dir.as_deref());
-        let mut buffer = vec![0u16; PATH_BUFFER_LEN];
-        fill_buffer(&mut buffer, "");
-
-        let mut options = OPENFILENAMEW {
-            lStructSize: size_of::<OPENFILENAMEW>() as u32,
-            hwndOwner: hwnd(owner),
-            lpstrFilter: PCWSTR(filters.as_ptr()),
-            nFilterIndex: 1,
-            lpstrFile: PWSTR(buffer.as_mut_ptr()),
-            nMaxFile: buffer.len() as u32,
-            lpstrTitle: PCWSTR(title.as_ptr()),
-            Flags: OFN_EXPLORER
-                | OFN_FILEMUSTEXIST
-                | OFN_PATHMUSTEXIST
-                | OFN_NOCHANGEDIR
-                | OFN_HIDEREADONLY,
-            ..Default::default()
-        };
-        if !initial_dir.is_empty() {
-            options.lpstrInitialDir = PCWSTR(initial_dir.as_ptr());
+        // SAFETY: COM is initialized on this STA thread. `CoCreateInstance`
+        // creates the standard File Open dialog; a failure returns no path.
+        let dialog: IFileOpenDialog =
+            unsafe { CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) }.ok()?;
+        let filters = [
+            Filter::new(&text_filter_label, TEXT_FILTER_SPEC),
+            Filter::new(&all_files_label, ALL_FILES_SPEC),
+        ];
+        let options = FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR;
+        // SAFETY: COM is initialized on this STA thread and `dialog` is a
+        // valid IFileOpenDialog proxy created on this thread.
+        if unsafe {
+            configure_dialog(
+                &dialog,
+                &title,
+                None,
+                start_dir.as_deref(),
+                &filters,
+                options,
+            )
         }
-
-        // SAFETY: Every pointer in `options` refers to a local buffer that
-        // lives for the whole call. The dialog writes at most `nMaxFile` UTF-16
-        // units into `buffer`. A FALSE return means the user cancelled or the
-        // dialog could not open; either way there is no selected path.
-        let accepted = unsafe { GetOpenFileNameW(&mut options).as_bool() };
-        if !accepted {
+        .is_err()
+        {
             return None;
         }
-        path_from_buffer(&buffer)
+        // SAFETY: `dialog` is a valid dialog proxy on this thread. `Show`
+        // blocks modally until the user accepts or cancels; on cancel it
+        // returns `HRESULT_FROM_WIN32(ERROR_CANCELLED)`, treated as no pick.
+        if unsafe { dialog.Show(owner_hwnd(owner)) }.is_err() {
+            return None;
+        }
+        // SAFETY: `Show` succeeded, so the dialog holds a result, and
+        // `dialog` is a valid proxy on this STA thread.
+        let item = unsafe { dialog.GetResult() }.ok()?;
+        item_path(&item)
     }
 
     pub fn pick_save(
@@ -179,44 +271,45 @@ mod imp {
         title: String,
         all_files_label: String,
     ) -> Option<PathBuf> {
+        // SAFETY: COM is initialized on this STA thread. `CoCreateInstance`
+        // creates the standard File Save dialog; a failure returns no path.
+        let dialog: IFileSaveDialog =
+            unsafe { CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER) }.ok()?;
         // A single "All files" filter keeps every text extension valid; the
         // suggested name already carries .txt for new documents. No default
         // extension is forced, so an explicitly chosen extension is kept.
-        let filters = filter_block(&[(&all_files_label, ALL_FILES_SPEC)]);
-        let title = wide(&title);
-        let initial_dir = initial_dir_wide(start_dir.as_deref());
-        let mut buffer = vec![0u16; PATH_BUFFER_LEN];
-        fill_buffer(&mut buffer, &suggested_name);
-
-        let mut options = OPENFILENAMEW {
-            lStructSize: size_of::<OPENFILENAMEW>() as u32,
-            hwndOwner: hwnd(owner),
-            lpstrFilter: PCWSTR(filters.as_ptr()),
-            nFilterIndex: 1,
-            lpstrFile: PWSTR(buffer.as_mut_ptr()),
-            nMaxFile: buffer.len() as u32,
-            lpstrTitle: PCWSTR(title.as_ptr()),
-            Flags: OFN_EXPLORER
-                | OFN_OVERWRITEPROMPT
-                | OFN_PATHMUSTEXIST
-                | OFN_NOCHANGEDIR
-                | OFN_HIDEREADONLY
-                | OFN_NOREADONLYRETURN,
-            ..Default::default()
-        };
-        if !initial_dir.is_empty() {
-            options.lpstrInitialDir = PCWSTR(initial_dir.as_ptr());
+        let filters = [Filter::new(&all_files_label, ALL_FILES_SPEC)];
+        let options = FOS_FORCEFILESYSTEM
+            | FOS_OVERWRITEPROMPT
+            | FOS_PATHMUSTEXIST
+            | FOS_NOCHANGEDIR
+            | FOS_NOREADONLYRETURN;
+        // SAFETY: COM is initialized on this STA thread and `dialog` is a
+        // valid IFileSaveDialog proxy created on this thread.
+        if unsafe {
+            configure_dialog(
+                &dialog,
+                &title,
+                Some(&suggested_name),
+                start_dir.as_deref(),
+                &filters,
+                options,
+            )
         }
-
-        // SAFETY: Every pointer in `options` refers to a local buffer that
-        // lives for the whole call. OFN_OVERWRITEPROMPT makes Windows confirm
-        // before returning the name of an existing file. A FALSE return means
-        // the user cancelled or the dialog could not open.
-        let accepted = unsafe { GetSaveFileNameW(&mut options).as_bool() };
-        if !accepted {
+        .is_err()
+        {
             return None;
         }
-        path_from_buffer(&buffer)
+        // SAFETY: `dialog` is a valid dialog proxy on this thread. `Show`
+        // blocks modally until the user accepts or cancels; the overwrite
+        // prompt is handled by the dialog before it returns a path.
+        if unsafe { dialog.Show(owner_hwnd(owner)) }.is_err() {
+            return None;
+        }
+        // SAFETY: `Show` succeeded, so the dialog holds a result, and
+        // `dialog` is a valid proxy on this STA thread.
+        let item = unsafe { dialog.GetResult() }.ok()?;
+        item_path(&item)
     }
 
     #[cfg(test)]
@@ -224,40 +317,67 @@ mod imp {
         use super::*;
 
         #[test]
-        fn filter_block_has_two_nul_terminated_pairs_and_a_final_nul() {
-            let block = filter_block(&[("Text", "*.txt"), ("All", "*.*")]);
-            let parts: Vec<&[u16]> = block.split(|&unit| unit == 0).collect();
-            assert_eq!(parts.len(), 6, "two pairs plus the final empty segment");
-            assert_eq!(parts[0], "Text".encode_utf16().collect::<Vec<_>>());
-            assert_eq!(parts[1], "*.txt".encode_utf16().collect::<Vec<_>>());
-            assert_eq!(parts[2], "All".encode_utf16().collect::<Vec<_>>());
-            assert_eq!(parts[3], "*.*".encode_utf16().collect::<Vec<_>>());
-            assert!(parts[4].is_empty());
-            assert!(parts[5].is_empty());
-        }
-
-        #[test]
-        fn path_from_buffer_reads_unicode_paths_up_to_the_first_nul() {
-            let mut buffer = vec![0u16; 32];
-            let text = "C:\\Заметки\\файл с пробелами.txt";
-            for (slot, unit) in buffer.iter_mut().zip(text.encode_utf16()) {
-                *slot = unit;
+        fn filter_specs_point_at_terminated_utf16_strings() {
+            let filters = [
+                Filter::new("Текстовые файлы", "*.txt;*.md"),
+                Filter::new("All files", "*.*"),
+            ];
+            let specs = filter_specs(&filters);
+            assert_eq!(specs.len(), 2);
+            // SAFETY: every pointer in `specs` points into `filters` buffers
+            // that are still alive and NUL-terminated.
+            unsafe {
+                assert_eq!(specs[0].pszName.to_string().unwrap(), "Текстовые файлы");
+                assert_eq!(specs[0].pszSpec.to_string().unwrap(), "*.txt;*.md");
+                assert_eq!(specs[1].pszName.to_string().unwrap(), "All files");
+                assert_eq!(specs[1].pszSpec.to_string().unwrap(), "*.*");
             }
-            assert_eq!(path_from_buffer(&buffer), Some(PathBuf::from(text)));
         }
 
         #[test]
-        fn an_empty_buffer_is_treated_as_no_selection() {
-            assert_eq!(path_from_buffer(&[0, 0, 0]), None);
-            assert_eq!(path_from_buffer(&[]), None);
+        fn wide_helpers_are_nul_terminated_and_keep_unicode() {
+            let text = wide("Привет 😀");
+            assert_eq!(text.last(), Some(&0));
+            assert_eq!(
+                OsString::from_wide(&text[..text.len() - 1]),
+                OsString::from("Привет 😀")
+            );
+            let path = shell_parsing_path(Path::new(r"C:\Заметки\файл.txt"));
+            assert_eq!(path.last(), Some(&0));
+            assert_eq!(
+                OsString::from_wide(&path[..path.len() - 1]),
+                OsString::from(r"C:\Заметки\файл.txt")
+            );
         }
 
         #[test]
-        fn filling_a_buffer_terminates_long_names() {
-            let mut buffer = vec![0xAAAAu16; 8];
-            fill_buffer(&mut buffer, "abcdefghijklmnop");
-            assert_eq!(buffer[7], 0);
-            assert_eq!(path_from_buffer(&buffer), Some(PathBuf::from("abcdefg")));
+        fn owner_handle_conversion_is_null_safe() {
+            assert!(owner_hwnd(None).is_none());
+            assert_eq!(owner_hwnd(Some(42)).unwrap().0 as isize, 42);
+        }
+
+        #[test]
+        fn shell_parsing_paths_strip_verbatim_prefixes() {
+            fn text(units: &[u16]) -> String {
+                assert_eq!(units.last(), Some(&0));
+                OsString::from_wide(&units[..units.len() - 1])
+                    .to_string_lossy()
+                    .into_owned()
+            }
+            assert_eq!(
+                text(&shell_parsing_path(Path::new(r"\\?\C:\Notes\файл"))),
+                r"C:\Notes\файл"
+            );
+            assert_eq!(
+                text(&shell_parsing_path(Path::new(
+                    r"\\?\UNC\server\share\Notes"
+                ))),
+                r"\\server\share\Notes"
+            );
+            assert_eq!(
+                text(&shell_parsing_path(Path::new(r"C:\Notes"))),
+                r"C:\Notes"
+            );
         }
     }
 }
@@ -270,11 +390,40 @@ pub type DialogOwner = isize;
 #[cfg(not(windows))]
 pub type DialogOwner = ();
 
+/// RustyFiles instance-isolation variables inherited by an add-on process.
+const PICKER_SESSION_VARS: [&str; 3] = [
+    "RUSTYFILES_CONFIG_DIR",
+    "RUSTYFILES_INSTANCE",
+    "RUSTYFILES_MULTI_INSTANCE",
+];
+
+/// Removes RustyFiles instance-isolation variables from this process so the
+/// optional RustyFiles Open/Save picker reaches the user's normal RustyFiles
+/// session.
+///
+/// The picker hook runs inside this process and launches
+/// `rustyfiles.exe --pick` with rustypad's environment. When rustypad itself
+/// was started by an isolated/test RustyFiles copy or a multi-instance launch,
+/// those inherited variables would send the picker into a separate instance
+/// group or disable forwarding. Call this once at startup before any threads
+/// exist. `RUSTYFILES_LOOK` is intentionally left alone.
+pub(crate) fn use_default_picker_session() {
+    for name in PICKER_SESSION_VARS {
+        if std::env::var_os(name).is_some() {
+            // SAFETY: `app::run` calls this once on the main thread before
+            // GPUI or any other worker thread is started, so no other thread
+            // can read or modify the process environment concurrently.
+            unsafe { std::env::remove_var(name) };
+        }
+    }
+}
+
 /// Returns the user's Documents folder (or profile folder) as the starting
 /// location for native pickers when no file is open yet.
 #[cfg(windows)]
 pub fn default_start_dir() -> Option<std::path::PathBuf> {
-    use std::ffi::c_void;
+    use std::ffi::{OsString, c_void};
+    use std::os::windows::ffi::OsStringExt;
     use windows::Win32::System::Com::CoTaskMemFree;
     use windows::Win32::UI::Shell::{FOLDERID_Documents, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
 
@@ -283,20 +432,17 @@ pub fn default_start_dir() -> Option<std::path::PathBuf> {
     let documents = unsafe {
         SHGetKnownFolderPath(&FOLDERID_Documents, KF_FLAG_DEFAULT, None)
             .ok()
-            .and_then(|name| {
-                let converted = name.to_string();
+            .map(|name| {
+                let units = name.as_wide().to_vec();
                 CoTaskMemFree(Some(name.0 as *const c_void));
-                converted.ok()
+                std::path::PathBuf::from(OsString::from_wide(&units))
             })
     };
-    documents
-        .map(std::path::PathBuf::from)
-        .filter(|path| path.is_dir())
-        .or_else(|| {
-            std::env::var_os("USERPROFILE")
-                .map(std::path::PathBuf::from)
-                .filter(|path| path.is_dir())
-        })
+    documents.filter(|path| path.is_dir()).or_else(|| {
+        std::env::var_os("USERPROFILE")
+            .map(std::path::PathBuf::from)
+            .filter(|path| path.is_dir())
+    })
 }
 
 /// Starting folder for native pickers (not implemented off Windows yet).
