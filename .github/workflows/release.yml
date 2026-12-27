@@ -440,6 +440,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = "Stop"
+          trap {
+            $message = [string]$_.Exception.Message
+            if (-not $message) { $message = "Unknown publish error" }
+            $message = $message -replace "`r?`n", " "
+            Write-Host "::error title=Release publish failed::$message"
+            exit 1
+          }
           $tag = $env:GITHUB_REF_NAME
           if ($env:GITHUB_REF_TYPE -ne "tag") { throw "Publish job must run from a tag ref." }
           if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') { throw "Release tag '$tag' must look like vX.Y.Z." }
@@ -629,7 +636,8 @@ jobs:
           if ($draftAuthor -ne "github-actions[bot]") { throw "Draft release author is '$draftAuthor', expected github-actions[bot]." }
           if ($draft.tag_name -ne $tag) { throw "Draft release tag_name '$($draft.tag_name)' does not match '$tag'." }
           if (-not [bool]$draft.draft) { throw "Expected a draft release before publishing, but the release is already published." }
-          $problems = @(Test-ReleaseAssets -Release $draft -LocalAssets $local -Tag $tag -Repo $repo -RequireDownloadUrls $true -TempDir $work)
+          # Draft assets use draft/untagged URLs; public tag download URLs are verified after publishing.
+          $problems = @(Test-ReleaseAssets -Release $draft -LocalAssets $local -Tag $tag -Repo $repo -RequireDownloadUrls $false -TempDir $work)
           if ($problems.Count -gt 0) { throw ("Draft release verification failed: " + ($problems -join "; ")) }
           Write-Host "Draft release id=$($draft.id) verified: 4 assets uploaded by github-actions[bot] match the local bundle."
 
