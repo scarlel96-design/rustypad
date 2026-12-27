@@ -1,0 +1,53 @@
+name: Feature request
+description: Suggest an improvement that fits rustypad's lightweight, native, simple identity.
+title: "[Feature]: "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        rustypad is a focused plain-text editor, not an IDE. Small, native, safe
+        improvements are most likely to fit. Please check `docs/ROADMAP.md` first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the real situation where you miss this feature.
+      placeholder: "When editing ..., I cannot ..."
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What should rustypad do? Include menu names, shortcuts, or dialogs if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other ways to solve the problem, or why the current behaviour is not enough.
+    validations:
+      required: false
+  - type: dropdown
+    id: scope
+    attributes:
+      label: How big is this change?
+      options:
+        - Small UI or behaviour tweak
+        - New editor feature
+        - File safety / encoding / recovery
+        - RustyFiles integration
+        - Not sure
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues and the roadmap and did not find this request.
+          required: true
+        - label: This fits a lightweight plain-text editor (no accounts, telemetry, ads, or IDE features).
+          required: true

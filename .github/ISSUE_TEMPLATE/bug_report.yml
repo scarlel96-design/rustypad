@@ -1,0 +1,84 @@
+name: Bug report
+description: Report something that is broken or looks wrong in rustypad.
+title: "[Bug]: "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve rustypad! Please do **not** attach personal
+        documents, passwords, or tokens. Use small synthetic test files.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the problem.
+      placeholder: "When I ..., rustypad ..."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Tell us exactly what you did, step by step.
+      placeholder: |
+        1. Launch rustypad with run.bat
+        2. Type ...
+        3. Press ...
+        4. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: What should have happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: What happened instead? Include the exact error message if one appeared.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: rustypad version
+      description: Shown in Settings → About rustypad (currently 0.1.0).
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and scaling
+      placeholder: "Windows 11 24H2, 100% scaling"
+    validations:
+      required: true
+  - type: dropdown
+    id: theme
+    attributes:
+      label: Theme in use
+      options:
+        - System
+        - Light
+        - Dark
+        - Not sure
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or additional context
+      description: Drag screenshots here or describe anything else that may help.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true
+        - label: I removed personal or sensitive information from this report and its attachments.
+          required: true

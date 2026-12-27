@@ -1,0 +1,29 @@
+# Build output
+/target/
+/dist/
+
+# Environment / agent tooling (not part of the product)
+.agents/
+skills-lock.json
+# Local task state, child session IDs and reports (ignored on purpose)
+.agent/
+
+# Owner-only Russian guides (kept locally; never published in the public repo)
+/OWNER_GUIDE.md
+/docs/FIRST_RELEASE.md
+/docs/MANUAL_TESTING.md
+
+# IDE and local settings
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+*.rs.bk
+Thumbs.db
+Desktop.ini
+.DS_Store

@@ -1,0 +1,389 @@
+# Architecture
+
+This document describes how rustypad 0.1.0 is put together and why, so a new
+developer or AI agent can continue without reading chat history. Agent-team
+configuration (`opencode.jsonc`, `.opencode/`, ignored `.agent/`) is separate
+from the product binary and described in `docs/AGENT_SYSTEM.md`.
+
+## Overview
+
+rustypad is a single-binary Windows desktop application. The UI is drawn with
+GPUI 0.3.0 (GPU-accelerated native Windows composition). Multiline editing is
+delegated to `gpui-component`'s editing engine (`TextareaState`); the title bar,
+menus, status bar, dialogs and palette are implemented in this repository.
+
+The code is split so that file safety, look parsing, appearance priority,
+localization, recovery, and material decisions can be tested without creating a
+window:
+
+```text
+src/
+  main.rs        Windows GUI entry point (windows_subsystem = "windows")
+  lib.rs         Module exports and run()
+  cli.rs         Startup arguments (--theme, --lang, --open, --, path)
+  file_io.rs     Safe file reading/writing, encodings, fingerprints
+  file_dialog.rs Native Windows Open / Save As common dialogs (localized labels)
+  document.rs    Document metadata, modified check, cursor helpers
+  look.rs        look.json schema, hex colours, path resolution, watcher
+  theme.rs       Appearance priority, semantic palettes, fonts, component theme
+  materials.rs   Real Windows materials + HyperGlass (rf-glass) + fallbacks
+  settings.rs    JSON preferences outside the add-on folder
+  i18n.rs        English/Russian strings and localized file errors
+  recovery.rs    Local unsaved-text snapshots and restore selection
+  assets.rs      Embedded original SVG icons (AssetSource)
+  app.rs         Editor view, menus, dialogs, look/glass polling, rendering
+vendor/
+  gpui_renderer_d3d11/  Official 0.3.0 renderer with one-line topmost-target patch
+assets/          icon.svg, icon-*.png, rustypad.ico, rc, title-bar icons
+tests/           file_io.rs, startup.rs, recovery.rs, common/mod.rs
+scripts/         Owner PowerShell scripts (setup/run/check/build/package/
+                 addon-check/test-addon/test-addon-lifecycle/test-recovery-e2e)
+docs/            Status, architecture, integration, compliance, testing, release
+```
+
+## Startup and data flow
+
+```text
+args ──► cli::parse_startup_args ──► StartupOptions { path, theme, lang }
+settings.json ──► Settings::load ──┐
+RUSTYFILES_LOOK / exe-relative path ──► LookWatcher::load_initial ──┤
+                                                                    ▼
+                                          theme::resolve_appearance(priority rules)
+                                                                    │
+                                       fonts, language, material, palette
+                                                                    ▼
+Editor::new(window) ──► Materials::sync (DWM / rf-glass) ──► apply_component_theme
+       │
+       ├─ open startup path or offer RecoveryRecord
+       ├─ start_look_poll (500 ms, only when a look path exists)
+       ├─ start_glass_poll (50 ms while Starting, 500 ms while Running)
+       └─ InputEvent::Change ──► modified flag, title, recovery schedule
+                                 (900 ms trailing + 2 s max interval)
+```
+
+Startup order for recovery: `Settings::recovery_dir()` →
+`recovery::cleanup_stale_temps` (salvages/removes only dead-owner canonical
+`.json.tmp` files; a non-zero failure count becomes `recovery_cleanup_failed`)
+→ `recovery::find_recoverable` (offers at most one dead-process snapshot) →
+editor creation.
+
+### Appearance resolver (`theme.rs`)
+
+`theme::resolve_appearance` takes the saved settings, startup theme/language,
+the last valid `LookFile`, Windows dark/light state and system accent. Priority:
+
+1. **Explicit local override** (`settings.appearance == Local`): built-in
+   palette for the chosen local System/Light/Dark/Black theme; material Solid.
+   Typography (font, text percent) and language still follow `look.json` when
+   present, so the override changes only theme/colours/material.
+2. **Follow RustyFiles** (default) with a valid `look.json`: `theme` (or
+   `theme_setting` resolved against Windows if `theme` is missing) selects the
+   base palette; `colors` entries override individual semantic colours; `accent`
+   overrides the accent; `font`, `text_percent`, `material`, `glass`, and
+   `language` are taken from the file. Black forces Solid material and opaque
+   colours.
+3. **Standalone without `look.json`**: `--theme` if valid, else Windows system
+   light/dark; built-in palettes; Solid material; default UI font; 100% text;
+   `--lang` or system language.
+4. Built-in palettes and colour defaults mirror RustyFiles (`Palette::light`,
+   `dark`, `black`); Windows accent is read from `HKCU\Software\Microsoft\
+   Windows\DWM\AccentColor` (read-only) for standalone accents.
+
+`SemanticColors` holds the 16 semantic colours. `Palette::new(appearance,
+material_see_through, glass_shown)` converts them to GPUI `Hsla`. For Solid and
+Black, window/content/card/sidebar backgrounds are composited over the opaque
+ground (`#F3F3F3`, `#202020`, `#000000`). For DWM materials the raw alpha colours
+are painted over the backdrop. For HyperGlass shown, window/content alpha is
+replaced by `glass_washes(dark, surface)` copied from RustyFiles: at `surface`
+50 the dark wash is 0.18/0.22 and light 0.20/0.35; 0 is clear and 100 reaches
+0.40/0.45 (dark) or 0.30/0.50 (light).
+
+The derived roles (`accent_hover`, `accent_pressed`, `accent_soft`, `backdrop`,
+scrollbar thumbs, close-button colours) are derived from the semantic palette;
+no independent brand colour is hard-coded in the chrome.
+
+### Theme and fonts
+
+- `theme::resolve_fonts(cx, requested)` checks installed families with GPUI's
+  text system: requested look font first, then Segoe UI Variable Text / Segoe UI
+  (or platform equivalents), falling back to `.SystemUIFont`. The editing
+  surface keeps a dedicated monospace family (Cascadia Mono, Cascadia Code,
+  Consolas, Courier New).
+- `theme::apply_component_theme(cx, palette, fonts)` sets GPUI component colours,
+  mono/UI sizes scaled by `text_percent`, radii, caret, selection, scrollbar,
+  and highlight background/foreground so the editor never keeps a second theme.
+- UI text and controls scale with `text_percent / 100` (87, 93, 100, 112, 125).
+  GPUI coordinates are logical pixels, so Windows DPI scaling is applied by GPUI
+  and must not be multiplied again. Menu button widths and popup positions are
+  measured from localized labels (`window.text_system().layout_line`).
+
+### look.json (`look.rs`)
+
+- Path: `RUSTYFILES_LOOK` if non-empty, otherwise two folders above the program
+  folder (`<add-ons>\rustypad\<version>\rustypad.exe` → `<add-ons>\look.json`).
+- `parse` reads version 1 leniently: unknown fields ignored; unknown bad values
+  for optional fields become `None`; `#RRGGBB` / `#RRGGBBAA` required for
+  colours; text size rounded and clamped to 75..=125; glass values clamped
+  0..=100 with per-field defaults; `glass` kept only with material `glass`;
+  missing version treated as 1; unsupported version is an error.
+- `LookWatcher` reads the watched file every 500 ms and compares bytes, so
+  atomic replacement is always noticed even when size/time match. Missing,
+  locked, empty, malformed, or future-version files return no event and keep
+  `last_good`. A valid file that resolves to the same appearance causes no
+  repaint; `recompute_appearance` compares the full `ResolvedAppearance`.
+- Live application never recreates the editor entity; only palette, fonts,
+  language, material and title are updated.
+
+### Materials (`materials.rs`)
+
+- `effective_material(requested, black_theme, build, glass_failed)` is pure:
+  Black → Solid; Mica/MicaAlt/Acrylic below Windows 11 22H2 (build 22621, or
+  unknown build 0) → Solid; Glass failure → Acrylic when supported, else Solid.
+- `apply_base` on Windows resets/clears the legacy accent policy from GPUI's
+  `Transparent` state, sets the DWM immersive dark-mode attribute to the active
+  theme (so light Mica is light), and applies `DWMWA_SYSTEMBACKDROP_TYPE`:
+  2 Mica, 3 Acrylic, 4 Mica Alt, 1 none (Solid). GPUI's
+  `set_background_appearance` updates its own transparent-clear state.
+- HyperGlass: `rf-glass` pinned to RustyFiles commit `d8a815d...`. While
+  Starting, base Mica (or Solid without Mica) is kept. Once the engine reports
+  `Running`, the DWM backdrop is cleared, GPUI background becomes `Transparent`,
+  and `Palette` switches to glass washes. On `Failed`, `rf-glass` is detached
+  and Acrylic/Solid is applied. `Drop` and material change detach the engine.
+- `rf_glass::set_look` receives frost/tint/refraction/saturation; `surface` is
+  applied only as the palette wash strength.
+- `vendor/gpui_renderer_d3d11`: official 0.3.0 with `CreateTargetForHwnd(hwnd,
+  true)` so GPUI content uses the topmost DirectComposition target, allowing
+  `rf-glass` to create the lower (`topmost = false`) glass target; without this
+  rf-glass fails with `DCOMPOSITION_ERROR_WINDOW_ALREADY_COMPOSED`. This matches
+  RustyFiles' `rf-gpui` fork change. Wired via `[patch.crates-io]`.
+
+### CLI (`cli.rs`)
+
+- `--theme <system|light|dark|black>` and `--theme=...`.
+- `--lang <code|system>` and `--lang=...`.
+- `--open <path>` and `--open=...`; literal `--` ends flag parsing.
+- One optional positional path; first wins; empty ignored.
+- Known options only consume a following value if it is not flag-like, so
+  `--theme --lang ru` does not eat `--lang`.
+- Unknown flags ignored: `--name=value` consumes nothing; unknown long
+  `--name value` tentatively consumes one non-flag word so a future flag's
+  value cannot become a file path; unknown short flags consume nothing. Use
+  `--open` or `--` to disambiguate a path after an unknown boolean long flag.
+
+### Settings (`settings.rs`)
+
+- Default `%APPDATA%\rustypad\settings.json`; non-Windows XDG config.
+- `RUSTYPAD_CONFIG_DIR` overrides settings path (`<dir>\settings.json`) and
+  recovery (`<dir>\recovery`), used by tests and the isolated stand.
+- Schema: `appearance` (`follow_rusty_files` default or `local`), `theme`
+  (`system|light|dark|black`, used only when local), `word_wrap`.
+- Lenient parse: broken/unknown values fall back safely; `appearance` only
+  becomes `local` when explicitly `"local"`.
+- Legacy 0.1.0 `%APPDATA%\RustyPad\settings.json` (`theme`, `word_wrap`) is
+  read as fallback when the new file does not exist; appearance stays Follow,
+  so an old local theme never blocks look synchronization. Saving writes only
+  the new path; legacy file is left untouched.
+
+### Localization (`i18n.rs`)
+
+All fixed UI strings are `Key` variants with English and Russian arms.
+`resolve_language(code, system)` treats `None`/`system` as Windows UI language,
+maps `en*`/`ru*` prefixes to supported languages, and returns English for any
+unsupported language. File errors are formatted in `read_error_message` /
+`save_error_message`; conflict/unsaved/recovery messages have helpers. Native
+dialog titles and filter labels are localized by the app and passed into
+`file_dialog`. `GetUserDefaultUILanguage` is used on Windows.
+
+### Recovery (`recovery.rs`, `app.rs`)
+
+- Directory: `<RUSTYPAD_CONFIG_DIR>\recovery` when overridden, else
+  `%LOCALAPPDATA%\rustypad\recovery` on Windows.
+- Snapshot v1 JSON (`RecoveryRecord`): `version` (1), `pid`, `stamp`,
+  `saved_at_ms`, `original_path` (optional), `encoding`, `line_ending`, `text`
+  (normalized `\n`). File name is canonical
+  `recovery-<pid>-<stamp>.json` (plain decimal digits, no leading zeros).
+  `read_record` accepts a file only when the name parses canonically and the
+  JSON has version 1 with matching `pid`/`stamp`; corrupt, incomplete,
+  future-version, mismatched and non-canonical files are ignored and preserved.
+  Empty-text records are readable and listed but never offered.
+- Writing: `write_record` (used by the timers) and `write_record_synced` (used
+  by restore handoff and pre-prompt flush) create `<name>.json.tmp` with
+  `File::create` + `write_all` (+ `sync_all` when synced), then rename
+  atomically; on failure the temp is removed and the previous final snapshot is
+  left untouched. Writes are synchronous on the UI thread in 0.1.0.
+- While modified and non-empty, typing marks the snapshot dirty and arms a
+  900 ms trailing debounce (`RECOVERY_DEBOUNCE`) plus a single 2 s
+  max-interval watchdog (`RECOVERY_MAX_INTERVAL`) that fires once while typing
+  continues without a pause (no leading write on the first keystroke).
+- `flush_recovery_sync` is called before every unsaved-changes prompt (window
+  close and menu New/Open/Exit): it cancels the timers and, if dirty, write
+  failed, or the recorded snapshot file is missing, rewrites the snapshot
+  synced. `session_path` is updated only after a successful write; failures
+  keep any previous known-good path, leave the document dirty and set
+  `write_failed`.
+- Startup `cleanup_stale_temps_in`: considers only canonical
+  `recovery-<pid>-<stamp>.json.tmp` whose PID is dead and not the current
+  process. A complete, valid, non-empty dead-owner temp is promoted (renamed)
+  when no final exists or the existing final is older; a redundant older temp
+  beside a valid final with `saved_at_ms >=` is removed. Partial/corrupt/empty/
+  future/mismatched temps, corrupt/future/mismatched finals, live-owner temps
+  and unrelated files are preserved. Failures are counted in
+  `TempCleanupReport { promoted, removed, failed }`; a non-zero `failed` keeps
+  the "Old recovery copy not removed" status warning until the next start.
+- Startup offer: `find_recoverable` picks the newest non-empty snapshot whose
+  PID is not alive and not the current process. Only one dead snapshot is
+  offered per start; siblings are preserved for later starts.
+- Restore: `handoff_restore(dir, source, new_record)` first writes and
+  `sync_all`-flushes the restored document's own snapshot (current PID/stamp,
+  same text/encoding/line ending, `original_path: None`), then checked-removes
+  the offered source only if the file still equals `source`. Result
+  `RestoreHandoff { new_path, source_removed, source_cleanup_error }`:
+  missing/changed source is benign (`false/false`); removal I/O error sets
+  `source_cleanup_error` while the restore still succeeds. Empty text or a
+  colliding destination path is rejected before touching disk. A handoff write
+  failure leaves the dialog open with an inline localized danger error and
+  leaves the source, document, editor and session untouched. The restored text
+  opens as a new untitled modified document and never overwrites the original
+  path.
+- Discard: `remove_record_checked` removes only the offered record when it
+  equals the offered `RecoveryRecord`; an I/O error keeps the dialog open with
+  an inline error; Not Now/Escape keeps the snapshot. `pending_source` tracks a
+  source whose cleanup after handoff failed or was missing; the next successful
+  snapshot write or clear retries checked removal and reports failures.
+- Cleanup on lifecycle: successful save, load, New, discard, or clean close
+  clears only this session's snapshot (`remove_record`, re-tracked on failure)
+  and any `pending_source`; other instances' or offered/sibling snapshots are
+  never touched. No folder-wide deletion exists.
+- Surfaced failures (no document text/paths in messages): status bar danger
+  label `Recovery copy not saved` / `Копия не сохранена` when modified and
+  `write_failed`; `Old recovery copy not removed` / `Старая копия не удалена`
+  when cleanup failed (own/pending source, or the startup stale-temp cleanup);
+  the unsaved prompt appends `RecoveryCloseWarning` when `write_failed`; the
+  recovery dialog shows inline `RecoveryRestoreFailed` / `RecoveryDiscardFailed`.
+- `process_alive(pid)` on Windows: `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)`
+  + `GetExitCodeProcess` (`STILL_ACTIVE == 259`); `ERROR_ACCESS_DENIED` is
+  treated as alive (conservative). `pid == 0` is dead. PID reuse, exit code
+  259 or access denied can keep a dead snapshot from being offered (never
+  overwrite live data).
+- Snapshots are the only place document text is stored on disk; they are never
+  written to settings, logs, error messages, or the add-on folder.
+
+## File safety (`file_io.rs`)
+
+Unchanged from the MVP foundation:
+
+1. Reading checks metadata first, rejects directories and files >16 MiB
+   (`MAX_FILE_SIZE`), applies a hard `take(MAX+1)` cap, detects UTF-32/UTF-16
+   BOMs before binary checks, strips UTF-8 BOM, refuses NUL bytes, invalid
+   UTF-8, and disallowed control characters, detects dominant line ending
+   (CRLF wins ties, default CRLF), normalizes to LF, computes SHA-256 + length +
+   mtime fingerprint.
+2. Writing verifies destination folder, normalizes and encodes text, verifies
+   `SaveExpectation` (`Absent`, `ConfirmedOverwrite`, `Match(fingerprint)`)
+   before and again just before rename, refuses directories/read-only targets,
+   writes a unique sibling temp file with `create_new`, `sync_all`, and renames
+   atomically; failures remove the temp file and leave the target untouched.
+3. UI save flow opens the conflict dialog for external modifications, deletions,
+   or appeared files, and carries pending actions through save prompts.
+
+## UI (`app.rs`)
+
+- `Editor` entity holds document metadata, editor `Entity<TextareaState>`,
+  dialog/menu state, settings, resolved appearance, fonts, language, look
+  watcher, `Materials`, recovery state, and focus handles.
+- Title bar: 40 px × scale, dynamic brand width, measured menu buttons,
+  centered document title with modified dot, 46 px × scale caption buttons using
+  `WindowControlArea`. Caption buttons rely on Windows hit-testing; close is
+  intercepted via `window.on_window_should_close` for unsaved prompts.
+- Menus: in-window overlay; opening focuses root (typing cannot edit behind);
+  click backdrop/Escape closes; Settings menu has Appearance (Follow RustyFiles)
+  and local theme options with check marks; toggling saves settings and
+  re-resolves appearance immediately. Popup/card uses semantic `card` colour.
+- Dialogs: `.occlude()`d backdrop, focused card with `rustypadDialog` key
+  context (`Enter` confirm, `Escape` cancel), localized titles/messages, scale
+  aware wrapping buttons. Recovered dialog keeps snapshot on Escape/Not Now.
+- Status bar: localized `New document`, cursor position, encoding/line ending
+  labels, a danger-coloured recovery warning when a snapshot write or cleanup
+  failed (`RecoveryStatusFailed` / `RecoveryCleanupFailed`), localized state.
+- Recovery dialog: inline danger-coloured `RecoveryRestoreFailed` /
+  `RecoveryDiscardFailed` message inside the card when a Restore/Discard action
+  failed; the dialog stays open and the offered snapshot remains for retry.
+- Unsaved-changes dialog: message from `i18n::unsaved_message(lang,
+  recovery_write_failed)`, which appends `RecoveryCloseWarning` when the latest
+  text could not be copied to the recovery folder.
+- Window title: `*Name - rustypad` (localized Untitled when no path).
+- Menus/dialogs/editor use semantic palette; chrome never hard-codes theme
+  colours. Window materials and palette state are synchronized in
+  `recompute_appearance`, look poll, glass poll, and appearance settings.
+
+## Testing strategy
+
+- Unit tests: cli, file_io helpers, document cursor, look parsing/colours/
+  path/watcher, theme priority/palettes/alpha composition/glass washes/Black,
+  materials fallback table, settings parsing/paths/legacy migration, i18n
+  completeness/fallback/errors/unsaved recovery warning, recovery roundtrip/
+  corruption/identity checks/handoff/stale-temp cleanup/liveness.
+- Integration tests: `tests/file_io.rs` (18), `tests/recovery.rs` (16; real
+  child processes, byte-identical isolation checks, handoff, stale temps,
+  isolated add-on Remove/Update filesystem simulation) and `tests/startup.rs`
+  (6). Current suite total: **115 tests** (75 unit + 18 `file_io` + 16
+  `recovery` + 6 `startup`).
+- Scripts: `test-recovery-e2e.bat` (`scripts/test-recovery-e2e.ps1`) drives the
+  built `rustypad.exe` with real Win32 window messages in an isolated `%TEMP%`
+  config (8 checks, `E2E_RECOVERY_OK`); it requires an interactive Windows
+  desktop and is not in `check.bat`/CI. `test-addon-lifecycle.bat` is an
+  owner-guided isolated Remove/Update simulation under `dist\test-addon` with a
+  JSON report (full interactive flow needs owner clicks).
+- CI/release verification: `cargo fmt`, check, clippy, tests, release build,
+  pinned `cargo-audit` 0.23.0 in `.github/workflows/ci.yml`; `release.yml`
+  (build + publish jobs) is YAML/AST/mock-tested locally only — real GitHub
+  Actions run is pending the owner's public tag (Stage B).
+- Verification performed by the agent with real windows: visual captures of
+  light/dark/Black/Russian/scaling/menus/dialogs; live look changes with text
+  preserved; real materials (Mica, Mica Alt, Acrylic, HyperGlass) and fallback
+  transitions; real isolated RustyFiles install/open/theme/accent/text
+  size/material live sync/remove/update simulation; forced-remove recovery.
+  The new recovery status-bar warnings and inline dialog error visuals, the
+  interactive lifecycle flow and the real-process E2E script are recorded
+  separately in `docs/PROJECT_STATUS.md`.
+- Not covered automatically: headless GPUI UI tests, physical keyboard/clipboard
+  automation, DPI 125/150% manual display checks, real public GitHub Actions
+  release, public catalog checks.
+
+## Known limits (0.1.0)
+
+- Single window/document; no tabs, find/replace, line numbers, or recent files
+  (frozen until add-on readiness is complete).
+- UTF-8 only; 16 MiB read cap; whole document in memory. Saves are not capped
+  at 16 MiB (refusing Save could block saving an open document and risk loss;
+  a streaming/raised-limit feature is separate).
+- Atomic replace does not preserve NTFS ACLs/ADS/hidden attributes/hard links
+  and may drop file-level EFS encryption; read-only targets are refused. EFS
+  detection is not implemented.
+- Orphaned sibling save temp files (`.name.rustypad-<pid>-<attempt>.tmp`) can
+  remain after a crash before rename; they may hold the newest bytes. They are
+  left in place deliberately rather than auto-deleted, and are documented as a
+  limit; recovery snapshots are the primary protection.
+- External file changes detected on save, not watched continuously.
+- Save As relies on Windows' overwrite prompt for existing chosen paths.
+- Recovery: up to ~900 ms of typing after a pause, or up to ~2 s during
+  continuous typing, can be lost on forced termination (the 2 s watchdog is
+  armed only on the first change of a typing streak). Periodic timer writes do
+  not call `sync_all` (weaker power-loss durability than document save; forced
+  process termination is safe); restore handoff and pre-prompt flushes use
+  `sync_all`. Writes serialise and write the whole document JSON synchronously
+  on the UI thread (large 16 MiB documents may cause jank; not benchmarked).
+  PID reuse, exit code 259 or access denied are treated as alive (snapshot not
+  offered, never overwritten). Partial or invalid dead-owner temp files are
+  preserved indefinitely. A persistent snapshot delete failure can leave a
+  stale copy offered later (warning shown); a restore handoff write failure
+  blocks restore until fixed (source kept); a startup cleanup failure warning
+  lasts until the next start.
+- No code signing; no public release yet.
+- ARM64 not built/verified; only x64 packaged.
+- HyperGlass stays `Starting` while the window is hidden, minimised, or fully
+  covered (rf-glass design); it starts once visible and falls back if it fails.
+- Upstream `rf-app` catalog test passed with the template entry only (11/11);
+  it must be rerun with the final public-release entry (no public repo/tag yet).
+- The RustyFiles contract has no generic add-on "open this selected file" API;
+  Settings → File types can pass a path, but stores versioned absolute paths.

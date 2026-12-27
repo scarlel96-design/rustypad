@@ -1,0 +1,644 @@
+# Project status
+
+Last updated: 2026-12-27
+Current version: **0.1.0** — Add-on Ready (local stage A complete, including
+pre-release hardening; public release/PR actions pending with the owner)
+Stage: independent community add-on for RustyFiles; **not yet listed** in the
+official catalog and no public release yet.
+
+## Implemented
+
+### RustyFiles integration
+
+- `look.json` v1 reader/watcher (`src/look.rs`): all fields (`version`, `theme`,
+  `theme_setting`, `language`, `accent`, `font`, `text_percent`, `material`,
+  `glass` five values, all 16 semantic `colors`), `#RRGGBB`/`#RRGGBBAA`,
+  path via `RUSTYFILES_LOOK` or two folders above the exe, byte-comparing 500 ms
+  watcher robust to atomic replacement, missing/empty/corrupt/future files,
+  unknown fields/values.
+- Appearance resolver (`src/theme.rs`): Follow RustyFiles default; explicit
+  local theme override (System/Light/Dark/Black) reversible from Settings;
+  priority local > look.json > CLI > system > defaults; old 0.1.0 settings never
+  block following; real Light/Dark/Black/System palettes with alpha composition
+  and RustyFiles `glass_washes` surface scaling.
+- Window materials (`src/materials.rs`): Solid, Mica, Mica Alt, Acrylic (real
+  DWM backdrops, dark-mode attribute synced with theme), HyperGlass via pinned
+  `rf-glass` git rev `d8a815dac73a374ae00fd76a747cae0e1d870ca8`; starting state
+  keeps Mica/Solid, Running makes GPUI transparent, failure falls back to
+  Acrylic/Solid; detaches on material change/window close.
+- Vendored `vendor/gpui_renderer_d3d11` (official 0.3.0, Apache-2.0) with the
+  single-line topmost composition target fix (documented, matches rf-gpui) so
+  HyperGlass runs on official GPUI 0.3.0 + gpui-component 1.1.0.
+- Fonts/scaling: UI font from `look.json` with installed fallback, separate
+  mono editor font, `text_percent` 87/93/100/112/125 scaling with measured
+  localized menus and scaled dialogs/status/buttons.
+- Localization (`src/i18n.rs`): all fixed UI strings in English and Russian,
+  English fallback for other languages, localized file errors and native dialog
+  labels, live switching without restart/document loss; recovery failure
+  strings EN+RU (`RecoveryStatusFailed`, `RecoveryCleanupFailed`,
+  `RecoveryRestoreFailed`, `RecoveryDiscardFailed`, `RecoveryCloseWarning`).
+- CLI (`src/cli.rs`): `--theme system|light|dark|black`, `--lang <code|system>`,
+  `--open <path>`, `--`, file path, spaces/Unicode/Cyrillic/relative paths,
+  unknown flags ignored, safe ambiguous-value strategy.
+- Settings (`src/settings.rs`): `%APPDATA%\rustypad\settings.json`, legacy
+  `%APPDATA%\RustyPad\settings.json` fallback, `RUSTYPAD_CONFIG_DIR` override;
+  no document text stored.
+- Local recovery (`src/recovery.rs`, `src/app.rs`) — pre-release hardening:
+  - `recovery::remove_all` removed; no folder-wide deletion anywhere. Restore
+    and Discard touch only the offered snapshot via `remove_record_checked`
+    (canonical `recovery-<pid>-<stamp>.json`, filename pid/stamp must match the
+    JSON, version 1, exact record equality; missing/mismatch/corrupt/future
+    files preserved). Other live/dead instances, corrupt/future/mismatched/
+    non-canonical files and unrelated files are untouched.
+  - `read_record` validates the canonical filename (digits only, no leading
+    zeros) + pid/stamp match + version 1. Snapshot v1 schema unchanged
+    (`version`, `pid`, `stamp`, `saved_at_ms`, `original_path`, `encoding`,
+    `line_ending`, `text`). Empty text is readable but never offered.
+  - `write_record` (atomic temp+rename; timer snapshots) and
+    `write_record_synced` (+ `sync_all`; restore handoff and pre-prompt flush).
+  - Safe restore handoff (`handoff_restore`): writes and `sync_all`-flushes the
+    restored document's new snapshot (current pid/stamp; text/encoding/line
+    ending copied; `original_path: None`) **before** checked-removing the
+    offered source. Returns `RestoreHandoff { new_path, source_removed,
+    source_cleanup_error }`; missing/changed source is benign; removal I/O
+    error is surfaced and retried while the restore still succeeds. Rejects
+    empty text or colliding path before disk. Handoff write failure keeps the
+    dialog open with an inline localized danger error; source/document/editor/
+    session untouched.
+  - Timing: 900 ms trailing debounce after typing stops + a single 2 s
+    max-interval watchdog during continuous typing (no leading write on the
+    first keystroke). Writes are synchronous on the UI thread in 0.1.0.
+  - `flush_recovery_sync` before every unsaved prompt (window close and menu
+    New/Open/Exit): rewrites synced when dirty/failed or the recorded snapshot
+    file is missing; `session_path` updated only after a successful write;
+    failures keep the previous snapshot, `dirty` and `write_failed`.
+  - Surfaced failures: status bar danger label `Recovery copy not saved` /
+    `Копия не сохранена` when modified and a write failed; `Old recovery copy
+    not removed` / `Старая копия не удалена` for cleanup failures (own/pending
+    source or startup stale-temp cleanup); unsaved prompt appends
+    `RecoveryCloseWarning`; recovery dialog shows inline danger errors for
+    Restore/Discard I/O failures. No document text/paths in any message.
+  - Discard removes only the offered record (I/O error keeps the dialog open);
+    Not Now/Escape keeps it. One dead snapshot is offered per start; siblings
+    are preserved for later starts; multiple processes are allowed.
+  - `pending_source` retries checked removal of a source not removed during
+    handoff on the next successful snapshot write/clear.
+  - Startup `cleanup_stale_temps` / `cleanup_stale_temps_in`: only canonical
+    `recovery-<pid>-<stamp>.json.tmp` of dead PIDs; complete valid non-empty
+    dead-owner temp promoted when no final or final is older; redundant older
+    temp removed when final valid and `saved_at_ms >=`; partial/corrupt/empty/
+    future/mismatch temp and corrupt/future/mismatched final preserved;
+    failures counted (`TempCleanupReport { promoted, removed, failed }`) and
+    shown as a status warning until the next start.
+  - Lifecycle: save success/load/New/discard/clean close clear only own session
+    snapshot + pending source, never offered/sibling snapshots.
+- Base editor (MVP preserved): New/Open/Save/Save As/Exit, editing, clipboard,
+  Undo/Redo, Unicode/Cyrillic/emoji, UTF-8/BOM, CRLF/LF preservation, atomic
+  saves, external-change conflict dialog, read-only/binary/encoding errors,
+  16 MB read limit, Word Wrap, status bar, native common dialogs.
+
+### Packaging, CI, scripts, docs
+
+- `package.bat` builds catalog-shaped `dist\rustypad-0.1.0-x64.zip` (root
+  `rustypad.exe`, README, LICENSE, THIRD_PARTY_NOTICES), `.sha256`,
+  `rustypad-256.png`, local `package-manifest.json`; verifies ZIP entries, MZ
+  header, icon 256×256, hash/size. Latest local build (rebuilt after the final
+  code and shipped-documentation edits on 2026-12-27): **6,528,549 bytes**, SHA-256
+  `5456b6fdc51dae09817a547410517025288b10617cb8de28982df735783b593c`
+  (local only — **never** for catalog).
+- `.github/workflows/release.yml` (rewritten; the previous file was invalid
+  YAML — a here-string terminator at column 0 inside a `run: |` block, PyYAML
+  failed at line 161):
+  - Trigger `push` tags `v*.*.*` only; top-level `contents: read`; concurrency
+    `release-<tag>` with `cancel-in-progress: false`; main pushes never
+    publish.
+  - Job `build` (`contents: read`, `windows-latest`): checkout v4.2.2 with
+    `persist-credentials: false`; Rust 1.100.0; cache v4.2.3 key suffix
+    `audit-0.23.0`; install/verify pinned `cargo-audit` 0.23.0 into
+    `~/.cargo-audit` (direct binary must print exactly `cargo-audit 0.23.0`;
+    stale copy removed/reinstalled); Validate step (only step with `GH_TOKEN`
+    env) checks tag regex, `GITHUB_REF_TYPE`/`GITHUB_REF`, `Cargo.toml`
+    name/version, tag == `v<version>`, `HEAD == GITHUB_SHA`, `Cargo.lock`
+    tracked + SHA-256 recorded, remote tag resolves to `GITHUB_SHA`, compare API
+    `GITHUB_SHA...main` status `ahead`/`identical` (fail on behind/diverged/
+    error); fmt/check/clippy/test/audit; `scripts\package.ps1` with
+    `RUSTYPAD_NO_PAUSE=1`; robust `Cargo.lock` check (tracked, diff against
+    HEAD empty, untracked status empty, SHA-256 unchanged); create
+    `dist/release-bundle` with exactly 5 files (`zip`, `.sha256`,
+    `rustypad-256.png`, `release-metadata.json` with `origin: github-actions`
+    + run_url/commit/tag/version/size/sha256, `release-notes.md`) after
+    hash/size/icon/ZIP checks; upload-artifact v7.0.2 as
+    `rustypad-release-bundle` (`if-no-files-found: error`).
+  - Job `publish` (`needs: build`, permissions `contents: write` only,
+    `windows-latest`, no checkout, 3 steps): download-artifact v8.0.2;
+    local bundle verification with no token (tag/version, exact 5 files,
+    metadata fields incl. exact run URL, ZIP size/SHA-256/`.sha256` line, ZIP
+    root entries exactly LICENSE/README.md/THIRD_PARTY_NOTICES.md/rustypad.exe,
+    no nested paths, MZ header, icon 256×256, non-empty notes; never executes
+    downloaded files); final step (`GH_TOKEN` only here): recompute 4 asset
+    hashes/sizes, verify remote tag == `GITHUB_SHA`, discover existing release
+    via GraphQL `release(tagName)` + REST by id, verify published matching
+    release (bot author/uploader, tag, not prerelease, uploaded state, sizes,
+    digest `sha256:` or authenticated download+hash fallback, browser URLs) and
+    exit 0 without mutation; mismatch/foreign author/prerelease fails closed;
+    existing bot draft deleted by release id only (never tag/`--cleanup-tag`),
+    foreign draft refused; `gh release create <tag> --repo <repo>
+    --verify-tag --draft` with 4 assets, re-verify draft, `gh release edit
+    --draft=false`, re-verify published and print `html_url`. `--repo` on
+    every `gh release` command; no `${{ github.ref_name }}` interpolation into
+    run scripts.
+  - Four vetted official actions (all `actions/*`, SHA-pinned, verified
+    2026-12-27 against the GitHub API and `action.yml`): checkout v4.2.2
+    `11bd71901bbe5b1630ceea73d27597364c9af683`; cache v4.2.3
+    `5a3ec84eff668545956fd18022155c47e93e2684`; upload-artifact v7.0.2
+    `cf430e030ddbb5b0abf93d22962f4752f3646cd9`; download-artifact v8.0.2
+    `9000827ccba6bdab643e8b6fd33ac0654aef8333` (node24 lines for
+    upload/download). No third-party actions/secrets; only scoped ephemeral
+    `github.token`.
+  - Reruns: full "Re-run all jobs" after a release is published rebuilds the
+    ZIP with new timestamps/hash and fails closed without mutating; a
+    publish-only rerun with the original artifact is a no-op; tags and
+    published releases are never deleted. **Not yet run on real GitHub
+    Actions** (Stage B pending owner).
+- `.github/workflows/ci.yml`: checkout with `persist-credentials: false`;
+  pinned `cargo-audit` 0.23.0 install/verify + cache suffix `audit-0.23.0`;
+  still `contents: read`, main/PR only, never publishes.
+- Local scripts: `scripts/common.ps1` `$RequiredCargoAuditVersion = '0.23.0'`,
+  `Find-CargoAudit` + `Get-CargoAuditVersion` (direct binary);
+  `scripts/setup.ps1` installs/verifies `cargo-audit --locked --version 0.23.0`
+  (`--force` if wrong); `scripts/check.ps1` requires 0.23.0, otherwise marks the
+  check failed and tells the owner to run `setup.bat`.
+- `scripts/test-recovery-e2e.ps1` / `test-recovery-e2e.bat`: automated
+  real-process recovery check (Win32 `PostMessageW` `WM_CHAR`/Enter against
+  `target\release\rustypad.exe`; builds release if the default exe is missing;
+  `-Exe`, `-TypingMilliseconds`; isolated `%TEMP%\rustypad-recovery-e2e-<guid>`
+  as `RUSTYPAD_CONFIG_DIR`, removes `RUSTYFILES_LOOK`, restores env, removes
+  temp, stops only own PIDs, synthetic marker only, never prints document
+  text). Checks continuous typing ~3.2 s without pause creates a snapshot for
+  the running pid; forced termination keeps it; relaunch + Enter Restore writes
+  a new-pid snapshot with identical text and removes the source before typing
+  with no `.json.tmp`; kill immediately after Restore keeps the snapshot;
+  second restore works; started processes stopped; temp dir removed. Requires
+  an interactive Windows desktop; not part of `check.bat`/CI; not a substitute
+  for manual GUI review.
+- `scripts/test-addon-lifecycle.ps1` / `test-addon-lifecycle.bat`:
+  owner-guided semi-automated isolated RustyFiles Remove/Update verifier
+  strictly under `dist\test-addon` (never main RustyFiles/rustypad config).
+  Options `-SkipPackage`, `-SkipRecoveryCheck`, `-TimeoutSeconds`,
+  `-PollMilliseconds`, `-RustyFilesExe`; `RUSTYPAD_NO_PAUSE` skips only the
+  final pause. Phases: Install 0.1.0 from local manifest → Open → type unsaved
+  text & wait → verify snapshot in isolated `rustypad-config\recovery` →
+  Remove while running with unsaved text (process ends, `addons\rustypad`
+  removed, `look.json` remains, settings/recovery snapshot survive) → optional
+  standalone recovery check → local Update simulation (copy local zip as
+  `rustypad-0.1.1-x64.zip`, rewrite the single isolated manifest
+  `dist\test-addon\addons.json` to 0.1.1; owner Refresh/Update → `installed.json`
+  0.1.1, 0.1.1 exe hash identical, old 0.1.0 folder removed unless an old
+  process still runs, look/config/recovery preserved) → optional Open →
+  cleanup stops only processes under `dist\test-addon`; prints PASS/FAIL/NOTE
+  and writes `dist\test-addon\lifecycle-report.json` (`origin:
+  local-simulation`). Caveat: after the standalone check its snapshot is kept
+  on purpose; in the update phase, if the recovery dialog appears for that
+  kept snapshot, press **Not Now / Escape** (Restore/Discard consume it and
+  the preservation check fails with an explanatory message; rerun). Local
+  simulation only, not public HTTPS.
+- `scripts/prepare-addon-entry.ps1`: verifies public CI release provenance and
+  assets, downloads/checks ZIP size/SHA-256/structure/icon, generates final
+  `dist\addons-entry.json`, minimal `dist\addons.patch`, `dist\addons.json.new`.
+- Templates: `docs/addons-entry.template.json`,
+  `docs/upstream-addons.patch.template` (placeholders only; patch applies cleanly
+  at audited upstream commit).
+- Owner scripts: `setup.bat`, `run.bat`, `check.bat` (adds release build),
+  `build.bat`, `package.bat`, `test-addon.bat` (isolated copied RustyFiles,
+  local or `-PublicEntry` manifest), `test-addon-lifecycle.bat`,
+  `test-recovery-e2e.bat`, `addon-check.bat`.
+- Docs: public README, AGENTS, CHANGELOG, ROADMAP, ARCHITECTURE, INTEGRATION,
+  ADDON_COMPLIANCE, ADDON_SUBMISSION, RELEASE, THIRD_PARTY_NOTICES updated.
+  Owner-only Russian guides (`OWNER_GUIDE.md`, `docs/FIRST_RELEASE.md`,
+  `docs/MANUAL_TESTING.md`) are local-only: listed in `.gitignore` and never
+  committed or published in the public repository.
+- Real screenshots in `docs/screenshots/`: light, dark, black, HyperGlass over
+  colorful window, HyperGlass over real RustyFiles, side-by-side RustyFiles +
+  rustypad with the same look, Russian Settings/About, English unsaved dialog.
+
+### Autonomous engineering system (OpenCode Desktop)
+
+- Project OpenCode V2 config (`opencode.jsonc`): default primary agent
+  `orchestrator`, `experimental.subagent_depth: 1`, maximum-autonomy shared
+  permissions (read/shell/external-directory/webfetch/websearch allowed without
+  `ask` prompts) and **35 hard-deny `policies`** for direct `git push`/`gh`/
+  `cargo publish`, remote mutations, destructive history/filesystem/system
+  commands, and shell HTTP commands. (The initial baseline configuration used
+  24 policies and a conservative shell allowlist; it was changed on 2026-12-27
+  to maximum autonomy with 35 hard denies.)
+- Ten roles in `.opencode/agents/`: orchestrator (primary, Engineering Lead)
+  plus nine subagents (`upstream-guardian`, `researcher`, `architect`,
+  `designer`, `engineer`, `qa`, `reviewer`, `release`, `docs`). One-level
+  delegation: every subagent denies `subagent`; orchestrator allows only the
+  nine specialist IDs. Read-only roles deny `edit`; write roles have bounded
+  path scopes; all custom agents deny `execute` (Code Mode) and `question`.
+  Role restrictions and write scopes are unchanged by the permission update.
+- Eight on-demand skills in `.opencode/skills/`: `rustyfiles-upstream`, `gpui`,
+  `hyperglass`, `windows`, `data-safety`, `testing`, `release`, `ui-design`.
+- Eleven orchestrator commands in `.opencode/commands/`: `/develop`, `/fix`,
+  `/polish`, `/sync-upstream`, `/addon`, `/audit`, `/verify`, `/release`,
+  `/status`, `/resume`, `/team-check`.
+- Local ignored state in `.agent/` (`state.json`, `current-task.md`,
+  `reports/`) and documented session recovery/Upstream-First/API
+  verification/Quality Gates/repair loop in `AGENTS.md`,
+  `docs/AGENT_SYSTEM.md`, `docs/UPSTREAM_TRACKING.md` and the Russian section
+  "Работа с rustypad через OpenCode Desktop" in the local, Git-ignored
+  `OWNER_GUIDE.md`.
+- Runtime autonomy check (2026-12-27, same day after the change): effective
+  last-match resolution for all 10 agents is `allow` for ordinary reads
+  (including a `.env` probe file, overriding OpenCode's base ask rules),
+  shell/PowerShell, Cargo/tests, local Git (`git add`/`commit`), external
+  directories, `webfetch`/`websearch`, while edit boundaries, read-only roles,
+  one-level delegation and the 35 hard-deny policies remain in force. A real
+  `researcher` child (`opencode` runtime) read `.agent/reports/autonomy-probe.md`
+  (`AUTONOMY_EDIT_OK`) and `.agent/reports/.env.probe` (`BASE_ENV_READ_OK`)
+  with no permission prompt or rejection. Evidence: ignored
+  `.agent/reports/autonomy-config-check.md` and probe logs. Not a complete
+  sandbox (see `docs/AGENT_SYSTEM.md` §5 and Known limitations).
+- Models: no agent pins a model; subagents inherit the orchestrator/session
+  model (works with one provider/model, no model IDs invented). No hard
+  concurrency/token/expense limit is claimed (soft cap: three active children).
+
+## Verification performed (2026-12-27)
+
+### Automated checks — pre-release hardening gate (all passed)
+
+Run by the orchestrator after all code, CI, script and documentation changes on
+2026-12-27 through `check.bat` / the direct commands below (final gate):
+
+| Command | Result |
+| --- | --- |
+| `cargo fmt --all -- --check` | pass |
+| `cargo check --all-targets --locked` | pass |
+| `cargo clippy --all-targets --locked -- -D warnings` | pass |
+| `cargo test --locked` | pass — **115 tests**: 75 unit + 18 `file_io` + 16 `recovery` + 6 `startup` |
+| `cargo build --locked` | pass |
+| `cargo build --release --locked` | pass |
+| `cargo audit` (cargo-audit 0.23.0) | exit 0 — 0 vulnerabilities; 2 allowed warnings for unmaintained transitive crates `paste 1.0.15` (RUSTSEC-2024-0436) and `ttf-parser 0.25.1` (RUSTSEC-2026-0192), no fixed versions |
+| `check.bat` (`RUSTYPAD_NO_PAUSE=1`) | exit 0 — all seven checks above passed, including the pinned cargo-audit 0.23.0 version gate |
+| `package.bat` (final rebuild after docs, `RUSTYPAD_NO_PAUSE=1`) | exit 0 — `dist\rustypad-0.1.0-x64.zip`, **6,528,549 bytes**, SHA-256 `5456b6fdc51dae09817a547410517025288b10617cb8de28982df735783b593c` (local only; never for catalog) |
+| `addon-check.bat` | exit 0 — Stage A PASS; Stages B/C expected pending |
+| `test-addon.bat -SkipPackage` | exit 0 — isolated stand prepared from the final ZIP; copied RustyFiles launched under `dist\test-addon` and was stopped by the orchestrator (only that guarded process); real UI clicks remain owner-manual |
+| `test-recovery-e2e.bat` (`cmd /c`, Windows PowerShell 5.1) | exit 0 — 8/8 checks, `E2E_RECOVERY_OK` (verified twice by release after the `Get-FileHash` → `Get-Sha256Hex` fix, and once by the orchestrator; also passes via direct `powershell.exe -File`) |
+| `prepare-addon-entry.ps1` | not run against a real release (none); script parsed by PowerShell AST |
+
+### Pre-release hardening verification (categories kept separate)
+
+- **Real-process recovery E2E (automated window messages, 2026-12-27):**
+  `scripts/test-recovery-e2e.ps1` / `test-recovery-e2e.bat` passed against
+  `target\release\rustypad.exe` (8/8 checks, exit 0, final `E2E_RECOVERY_OK`;
+  temp folder and started processes cleaned up). Continuous typing produced a
+  snapshot; forced kill kept it; Enter/Restore wrote the new-pid snapshot with
+  identical text and removed the source with no `.json.tmp`; forced kill
+  immediately after Restore kept the new snapshot; a second restore worked.
+  The negative path (`-Exe` pointing to a missing file) fails cleanly. A
+  Windows PowerShell 5.1 module-autoload issue (`Get-FileHash` unavailable
+  when launched via `cmd`/`.bat` from PowerShell 7 `PSModulePath`, previously
+  swallowed into a false "snapshot=none" failure) was found by the orchestrator
+  and fixed by using the .NET `Get-Sha256Hex` helper; hashing failures are now
+  surfaced as `hashError=...`. Re-verified via `cmd /c test-recovery-e2e.bat`
+  (twice) and direct invocation. This is a real-process Win32 window-message
+  check on an interactive Windows desktop, not a manual GUI visual review and
+  not part of `check.bat`/CI.
+- **Lifecycle script validation (local; full interactive flow NOT executed by
+  agents):** `scripts/test-addon-lifecycle.ps1` parses with Windows PowerShell
+  5.1 and pwsh 7.7.1 AST; helper checks passed 27/27; timeout smoke path exited
+  1 as expected with a report and guarded cleanup; instruction/warnings checks
+  passed. The full interactive Remove/Update flow needs the owner's clicks in
+  the isolated RustyFiles window and remains owner-manual.
+- **Release workflow validation (local only; real GitHub Actions NOT run):**
+  PyYAML: old `release.yml` failed at line 161; new `release.yml` and `ci.yml`
+  parse cleanly. Structural script checks passed; all embedded PowerShell `run`
+  blocks parse with PS 5.1 (`5.1.26100.10248`) and pwsh 7.7.1. A temp-dir run
+  of the metadata/bundle step with the real local package passed, and negative
+  cases were rejected (tampered run_url/origin/commit/sha, extra file, ZIP byte
+  change). The local bundle-verification step passed. The publish decision
+  logic was exercised with a mocked `gh` across 9 scenarios (fresh publish,
+  idempotent no-op, digest mismatch fail, bot draft replaced by id, foreign
+  author refused, prerelease refused, wrong uploader fails, tag SHA mismatch
+  fails, wrong URL fails) — all as expected.
+- **Independent review:** no BLOCKER/HIGH findings. 1 MEDIUM fixed (lifecycle
+  script false-FAIL caveat) and 4 LOW addressed (3 code/script/test fixes; the
+  2 s UI-thread serialisation cost documented; app-level coverage improved via
+  the real-process E2E script); 2 SUGGESTION residuals remain (rare PID-reuse
+  test flake; real Actions live API unverified). Fixes completed and the final
+  state was re-checked by the orchestrator.
+- **Manual/visual items NOT verified for the new UI:** the new status-bar
+  warning labels (`Recovery copy not saved` / `Old recovery copy not removed`)
+  and inline recovery-dialog error visuals are covered by unit tests only (EN
+  and RU strings) and are **not visually verified**; manual checklist items
+  include EN/RU text, text scales 87–125%, Windows DPI 125%/150%, unwritable
+  recovery folder warnings.
+
+### Agent system configuration (2026-12-27; historical baseline check)
+
+- Installed environment verified: OpenCode Desktop `1.1.1`, bundled runtime
+  `opencode v2.6.7`; project uses the OpenCode V2 project config schema.
+- `opencode debug config` in this repository resolved
+  `default_agent = orchestrator`, `experimental.subagent_depth = 1`, and
+  `policies = 24` at the time of the baseline check (later changed to 35; see
+  the autonomous engineering section above).
+- `opencode debug agents` discovered `orchestrator` (primary) plus all nine
+  custom subagents (`upstream-guardian`, `researcher`, `architect`, `designer`,
+  `engineer`, `qa`, `reviewer`, `release`, `docs`) with the expected `mode` and
+  merged permissions (read-only roles deny `edit`, every custom subagent denies
+  `subagent`/`execute`/`question`, orchestrator allows only the nine specialist
+  IDs after denying `subagent=*`).
+- Server log confirmed all 8 skills discovered/rescanned and command watcher
+  updates received for `.opencode/commands`; repository check counts: 10 agent
+  files, 11 command files, 8 skill directories; `.agent/` is ignored by Git.
+- Automated baseline re-run on 2026-12-27 during that task:
+  `cargo fmt --all -- --check` pass, `cargo check --all-targets --locked` pass,
+  `cargo clippy --all-targets --locked -- -D warnings` pass,
+  `cargo test --locked` pass — 87 tests at that time (63 unit + 18 `file_io` +
+  6 `startup`), `cargo build --locked` pass, `cargo build --release --locked`
+  pass, `cargo audit` exit 0 — 0 vulnerabilities, same two allowed unmaintained
+  warnings.
+- Upstream fresh check at that time (2026-12-27): RustyFiles `main` at
+  `9a1166957b35c23dea776cad9b525fff773bba34`. A later fresh check the same day
+  (see `docs/UPSTREAM_TRACKING.md`) verified `main` at
+  `11c2033d1ac856f548b64429a601d7ed9e0a987b` (50 commits after the pinned
+  baseline; no add-on contract changes).
+- **Runtime delegation smoke test (real, 2026-12-27):** an actual orchestrator
+  session (title "Baseline audit and team smoke", started via installed
+  `opencode-cli.exe` 2.6.7 attached to the Desktop service) read the project
+  rules and invoked four real read-only specialists through the real `subagent`
+  tool (max three active, one level):
+  - `upstream-guardian` — fresh upstream check matched the tracking record
+    above;
+  - `researcher` — pins/used `rf-glass` API presence/renderer patch necessity/
+    audit warnings verified against local sources;
+  - `qa` — actually re-ran all seven automated commands, all exit 0 (87 tests,
+    0 vulnerabilities, 2 warnings);
+  - `reviewer` — independent read-only safety/recovery/release-workflow review
+    (findings below).
+  The orchestrator verified their claims against files/commands, saved the
+  ignored report `.agent/reports/baseline-audit.md` and finalized the audit
+  state; no production code/docs/configs were modified by that session.
+  Temporary session IDs/raw logs are kept only in ignored `.agent/`.
+- **Permission probe (real runtime, 2026-12-27):** a separate `reviewer`
+  session had no write/edit tool available; its harmless `gh --version` shell
+  call was rejected with `permission.rejected: Blocked by configuration
+  policy`. No probe file was created; no publication operation was attempted.
+  Evidence: ignored `.agent/reports/permission-probe.md`.
+- **Status labels:** `CONFIGURATION READY` (static config/roles/permissions/
+  skills/commands/state/docs), `RUNTIME VERIFIED` (real orchestrator
+  delegation and permission probe above) and `BASELINE VERIFIED` (fresh
+  upstream/dependency research, QA checks, independent review) were achieved
+  and are listed separately. Manual/owner-only scenarios remain unverified.
+
+### Maximum-autonomy permissions verification (2026-12-27)
+
+- Static: `opencode debug config` resolved `project_ask_rules = 0`,
+  `policies = 35`; each of the 10 agents' ordered rules was evaluated with
+  last-match semantics over read (`*.env`, `.env.probe`, source), edit, shell
+  (`cargo test`, `git status/commit`, PowerShell/pwsh), `external_directory`,
+  `webfetch` and `websearch`: no effective `ask` or unset outcome. OpenCode's
+  immutable base `ask` entries for `*.env`/`*.env.*` are overridden by the
+  later project `read * allow`. Read-only roles still resolve `edit src` and
+  `edit tests` to `deny`; QA allows `tests/**` only; engineer allows
+  `src/**`/`tests/**`; docs/release/upstream-guardian/designer stay bounded;
+  orchestrator allows only the nine specialist subagent IDs.
+- Policies: `git push origin main`, `gh release create`, `git reset --hard`,
+  `git clean -fdx`, `rm -rf target`, `Remove-Item -Recurse -Force target`
+  resolve to `deny`; `git status`, `git commit`, `git fetch`, `cargo test`,
+  `powershell -Command Get-ChildItem` are not denied.
+- Real runtime WITHOUT `--auto`: an orchestrator session ran
+  `git status --short`, PowerShell `Get-ChildItem .agent\reports -Name`,
+  `cargo --version`, read `.agent/reports/.env.probe` (`BASE_ENV_READ_OK`),
+  wrote `.agent/reports/autonomy-probe.md` (`AUTONOMY_EDIT_OK`) and delegated
+  to a real `researcher` subagent that read both probe files. All steps
+  succeeded; the JSONL contains no `permission.asked`/`permission.rejected` or
+  error events and the session exited 0 — no Allow confirmation appeared.
+  Temporary logs/IDs remain only in ignored `.agent/reports/`.
+
+### Baseline audit findings — status after pre-release hardening
+
+Baseline findings recorded on 2026-12-27 (details in
+`.agent/reports/baseline-audit.md`). All blocking/correctness findings are now
+**fixed locally**; the remaining LOW items are **deferred with rationale**.
+Workflow changes are locally validated only (real GitHub Actions run pending,
+Stage B).
+
+**Fixed (verified by automated tests/review above):**
+
+- **BLOCKER** — cross-instance `recovery::remove_all` on Restore/Discard could
+  delete other live/dead instances' snapshots. Fixed: single-record
+  identity-checked removal (`remove_record_checked`), no folder-wide deletion;
+  covered by `tests/recovery.rs` multi-instance/discard/handoff isolation tests.
+- **HIGH** — post-restore 900 ms snapshot gap and ignored write errors could
+  lose restored text. Fixed: `handoff_restore` writes+flushes the new snapshot
+  before removing the source; 2 s max-interval watchdog; `flush_recovery_sync`
+  before every unsaved prompt; failures surfaced and retried; E2E real-process
+  check forces a kill right after Restore.
+- **HIGH** — silent recovery write failures. Fixed: `write_failed` /
+  `cleanup_failed` tracked; status bar, unsaved prompt warning, and recovery
+  dialog inline errors added (EN/RU).
+- **MEDIUM** — release workflow job-level `contents: write` and persisted
+  checkout credentials. Fixed: two-job split (`build` read-only with
+  `persist-credentials: false`; `publish` write-only, no checkout, step-scoped
+  token).
+- **SUGGESTION** — unpinned `cargo-audit`. Fixed: pinned 0.23.0 in CI and local
+  scripts (direct-binary version check).
+- **SUGGESTION** — release tag not tied to `main`. Fixed: compare API
+  `ahead`/`identical` + remote tag SHA check.
+- **SUGGESTION** — weak `Cargo.lock` check and upload idempotency not verified.
+  Fixed: tracked/diff/status/SHA-256 checks; draft verify → publish →
+  post-publish verification; idempotent no-op for matching published release;
+  fail-closed otherwise.
+- **New finding fixed:** the previous `release.yml` was invalid YAML
+  (here-string terminator at column 0 inside `run: |`).
+
+**Deferred with rationale (documented in `docs/ARCHITECTURE.md` Known limits):**
+
+- **LOW** — orphaned save temp files beside the target (after a crash before
+  rename, a temp may hold the newest bytes). Auto-deleting sibling temps could
+  delete legitimate newer data; recovery snapshots are the primary protection.
+  Documented as a known limitation.
+- **LOW** — saves are unbounded while reads are capped at 16 MiB. Refusing Save
+  could block saving an open document and risk data loss; streaming/raised
+  limit is a separate feature.
+- **LOW** — atomic replace drops NTFS ACLs/ADS/hidden attributes/hard links and
+  may drop file-level EFS encryption. Explicitly documented; EFS
+  refusal/detection is a separate Windows behaviour change with its own tests.
+
+### Real UI checks performed by the agent (historical)
+
+Recorded earlier for the 0.1.0 implementation; not re-run during the baseline
+audit or hardening task (manual checklist remains in the owner's local
+`docs/MANUAL_TESTING.md`).
+The new status-bar warnings and inline dialog error visuals are not part of
+these captures.
+
+- App launched standalone and with `RUSTYFILES_LOOK`; isolated configs used
+  (`RUSTYPAD_CONFIG_DIR`) so user settings were not touched.
+- Live `look.json` replacement tests: dark glass, light 112% Russian orange,
+  Black, dark solid, Mica, Mica Alt, Acrylic, Solid, scaling 87/93/100/112/125,
+  glass surface 10/90 and frost 20/90, Russian/English live switch.
+- Fixed during testing: HyperGlass `DCOMPOSITION_ERROR_WINDOW_ALREADY_COMPOSED`
+  (GPUI renderer patch), transparent-material transition after glass
+  (clear legacy accent policy first), light Mica rendered gray (sync DWM
+  immersive dark-mode attribute with theme), look poll standalone skip.
+- Text typed via window messages remained through live look/material changes;
+  title modified marker and recovery snapshot updated.
+- Menus (Russian Settings with Follow RustyFiles/local themes, About), unsaved
+  dialog, recovery dialog captured and verified.
+- Real materials over a colourful topmost test window: HyperGlass blurred and
+  refracted the background; Mica/MicaAlt/Acrylic via DWM; Solid opaque; Black
+  opaque pure black.
+
+### Real isolated RustyFiles verification (historical; separate copy, isolated configs)
+
+Using a copy of installed RustyFiles `1.3.5-nightly.20261225.g71619f2` under
+`dist\test-addon\rustyfiles-copy` with `RUSTYFILES_CONFIG_DIR`,
+`RUSTYFILES_ADDONS_MANIFEST` (local single-entry manifest), and
+`RUSTYFILES_MULTI_INSTANCE=1`; main RustyFiles processes/settings were not
+modified.
+
+- Test copy wrote its own `look.json` under isolated `addons\`.
+- **Install** through real Add-ons page using local manifest zip (`file` URL);
+  package, SHA-256 and size verified by RustyFiles; extracted
+  `addons\rustypad\0.1.0\rustypad.exe` + docs and `installed.json`.
+- **Open** from card: launched installed exe with command line
+  `--theme system --lang system` and `RUSTYFILES_LOOK`; rustypad inherited
+  dark Mica palette (accent `#4CC2FF`) and live-updated.
+- **Live follow through real RustyFiles UI** while rustypad ran: Light → fixed
+  correct light Mica; Dark → dark Mica; Black → opaque pure black Solid; accent
+  orange live; text size 100→125% live; window material Solid → HyperGlass live
+  (glass blurred the RustyFiles window behind); also Mica/Acrylic selected
+  earlier via look replacement.
+- **Remove** while rustypad had unsaved typed text: RustyFiles ended rustypad
+  process, deleted `addons\rustypad`, left isolated `rustypad-config` and
+  recovery snapshot intact. Standalone relaunch offered "Unsaved text
+  recovered"; Enter restored text into a new modified untitled document and
+  recreated a snapshot.
+- **Update (simulated local)**: manifest version changed 0.1.0→0.1.1 pointing
+  to a copy of the same zip; after Refresh RustyFiles showed "New version
+  0.1.1"; Update installed `0.1.1`, removed `0.1.0`, updated `installed.json`,
+  kept rustypad config/recovery. This is a local update-mechanism simulation,
+  not a real public version update.
+- These earlier results predate the recovery hardening; the new
+  `test-addon-lifecycle.bat` packages the Remove + local Update simulation
+  flow with automated checks and a JSON report, but its full interactive flow
+  has **not** yet been run end to end by an agent or owner.
+
+### Not yet verified / blocked by public release
+
+- Public GitHub repository, public CI run, public tag `v0.1.0`, GitHub Actions
+  `release.yml` run (both jobs) and the real CI ZIP/`.sha256`/metadata (Stage
+  B).
+- `scripts/prepare-addon-entry.ps1` against the real release; final
+  `addons-entry.json`/patch.
+- `cargo test -p rf-app --lib addons_page --locked` in a separate clone of
+  RustyFiles at the audited commit with the template entry: **11 passed,
+  0 failed** earlier; must be rerun with the final real entry after the public
+  release.
+- Real RustyFiles HTTPS install/open/live look/remove/update from the public
+  release (Stage C).
+- Full interactive run of `test-addon-lifecycle.bat` (owner clicks) — AST,
+  helper checks and timeout-smoke cleanup are verified, but the real UI flow
+  has not been run end to end yet.
+- Manual owner review: full checklist in the local `docs/MANUAL_TESTING.md`, including
+  EN/RU recovery warnings and inline dialog errors, Windows DPI 125%/150%,
+  physical Cyrillic keyboard/IME, file Open/Save As dialogs, clipboard,
+  drag/resize/snap, and each RustyFiles appearance control.
+- ARM64 build/package (not claimed).
+
+## Known limitations
+
+- Single window/document; no tabs/find-replace/line numbers/recent files yet
+  (frozen until add-on stage closes).
+- UTF-8 only; 16 MB read cap; whole document in memory; saves are not capped
+  at the 16 MiB read limit.
+- Atomic temp-file replace does not preserve NTFS ACLs/ADS/hidden attributes/
+  hard links and may drop file-level EFS encryption; read-only targets refused;
+  EFS detection is not implemented.
+- Orphaned sibling save temp files can remain after a forced termination before
+  rename (left deliberately; may hold newest bytes); recovery snapshots are the
+  primary protection.
+- External document changes detected on save, not live-watched.
+- Save As relies on Windows overwrite prompt for existing chosen paths.
+- No single-instance lock; multiple processes are allowed. Recovery is
+  multi-instance safe: each action touches only exact-identity record(s) of the
+  current session / offered snapshot, never sibling, offered, corrupt, future
+  or non-canonical files. Honest recovery limits:
+  - up to ~900 ms of typing after a pause, or up to ~2 s during continuous
+    typing, can be lost on forced termination (the 2 s watchdog is armed once
+    per typing streak; no leading write on the first keystroke);
+  - timer snapshots are written atomically without `sync_all` (weaker
+    power-loss durability than document save); restore handoff and pre-prompt
+    flushes use `sync_all`;
+  - writes serialise the whole document to JSON synchronously on the UI thread
+    (large 16 MiB documents may cause jank every ≤2 s; not benchmarked);
+  - PID reuse, exit code 259, or access denied are treated as alive (snapshot
+    not offered; never overwrites live data);
+  - partial/corrupt/empty/future/mismatched dead-owner temp files are preserved
+    indefinitely; corrupt/future/mismatched final snapshots are preserved;
+  - startup stale-temp cleanup failure shows a warning until the next start;
+  - a persistent delete failure can leave an extra/stale snapshot (warning
+    shown; source data preserved);
+  - a restore handoff write failure blocks restore until disk space/permissions
+    are fixed (source snapshot kept);
+  - a persistent source-removal failure after handoff can leave a duplicate
+    snapshot (retried on the next successful snapshot write/clear).
+- HyperGlass respects `rf-glass` behaviour: stays `Starting` while window is
+  hidden/minimised/completely covered; starts when visible; falls back on error.
+- No code signing; unsigned binaries.
+- `gpui-component` pinned 1.1.0; vendored `gpui_renderer_d3d11` 0.3.0 one-line
+  patch must be revisited on future GPUI updates.
+- No generic RustyFiles API to hand a selected file to an add-on; documented
+  File types path limitation (versioned path).
+- No headless UI automation suite; real-process window-message script exists
+  (`test-recovery-e2e.bat`) but does not replace manual GUI review.
+- `release.yml` verified locally only; never run on real GitHub Actions yet.
+- Agent system (OpenCode V2): permissions/policies are real runtime controls
+  (now maximum autonomy: shell runs non-denied local commands without prompts)
+  but **not a complete sandbox** — scripts/APIs/unanticipated syntax can
+  potentially bypass shell-pattern denies; write scopes are static per agent;
+  Upstream Guardian/Designer stay read-only only by orchestrator assignment +
+  prompt; three-child concurrency is a soft policy (no hard runtime
+  concurrency/token/cost limit); subagents stop when Desktop closes and are not
+  resumed automatically; existing sessions keep their stored agent/model unless
+  switched or recreated.
+- Residual doc note: two agent role prompts (`.opencode/agents/orchestrator.md`
+  and `.opencode/agents/release.md`) still contain older wording about the
+  recovery `remove_all` concern / two-action list. Agent prompts are outside
+  the docs write scope; a separate owner-approved system task should refresh
+  them.
+
+## Next tasks
+
+1. Orchestrator (completed in this task): final gate via `check.bat` passed,
+   `package.bat` rebuilt the final local ZIP (6,528,549 bytes, SHA-256
+   `5456b6fdc51dae09817a547410517025288b10617cb8de28982df735783b593c`),
+   `addon-check.bat` and `test-addon.bat -SkipPackage` ran, `test-recovery-e2e.bat`
+   passed via `.bat`, and focused local commits were created (no push).
+2. Owner: run `setup.bat` once if `check.bat` reports a cargo-audit version
+   mismatch, then `check.bat`; `package.bat`; `addon-check.bat` (Stage A PASS;
+   B/C warnings expected); optionally `test-recovery-e2e.bat`
+   (`E2E_RECOVERY_OK`) and the full `test-addon-lifecycle.bat` flow (remember
+   **Not Now / Escape** when the kept snapshot dialog appears; review
+   `dist\test-addon\lifecycle-report.json`).
+3. Owner: complete the local `docs/MANUAL_TESTING.md` (including the new recovery
+   warning/dialog-error manual checks, multi-instance recovery and the
+   unwritable-recovery-folder scenario).
+4. Owner: create the public GitHub repository, push `main`, confirm CI is
+   green, push tag `v0.1.0` (must point to a commit on `main`), verify the
+   `release.yml` `build` + `publish` jobs and the four release assets by
+   `github-actions[bot]`; never delete the published release/tag and never
+   full-rerun the workflow after publishing (see the local owner guide
+   `docs/FIRST_RELEASE.md`).
+5. Owner runs `scripts\prepare-addon-entry.ps1`, then `test-addon.ps1
+   -SkipPackage -PublicEntry dist\addons-entry.json` for real HTTPS
+   install/Open/live look/Remove/Update checks (Stage C).
+6. Rerun upstream `cargo test -p rf-app --lib addons_page --locked` in a
+   separate RustyFiles copy with the final public-release entry; fill real
+   results/links in `docs/ADDON_SUBMISSION.md`.
+7. Owner submits the PR to `gelenmedya/rustyfiles` with the `addons.json`
+   change only.
+8. After acceptance, unfreeze 0.2.0 editor features (tabs, find/replace, etc.).

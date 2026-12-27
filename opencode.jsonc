@@ -1,0 +1,86 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // rustypad Autonomous Engineering System V2 (Hub-and-Spoke).
+  // Desktop 1.1.1 / runtime 2.6.7: OpenCode V2 schema (agents, permissions, policies).
+  // Maximum-autonomy defaults: ordinary local tools and commands never prompt;
+  // hard-deny policies below still block publication and destructive operations.
+  // See docs/AGENT_SYSTEM.md for the architecture and safety limits.
+  "default_agent": "orchestrator",
+  "experimental": {
+    // Hub-and-spoke only: a primary agent may start specialists; specialists
+    // cannot start their own children. Agent permissions also deny subagent.
+    "subagent_depth": 1,
+  },
+
+  // Shared baseline for every agent (appended after OpenCode's built-in base
+  // policy, before each agent's own rules; last matching rule wins).
+  // No "ask" rules: normal reads, edits, shell/PowerShell, Cargo, tests,
+  // builds, research/network tools and local Git run without confirmations.
+  "permissions": [
+    // Override OpenCode's built-in ask on .env reads: reads never prompt.
+    // Agents still follow AGENTS.md privacy rules and never log secrets.
+    { "action": "read", "resource": "*", "effect": "allow" },
+
+    // All local shell commands (including Windows PowerShell) are allowed by
+    // default; policies below withhold only publication/destructive commands.
+    { "action": "shell", "resource": "*", "effect": "allow" },
+
+    // Toolchain caches, temp folders and other absolute paths need no prompt.
+    { "action": "external_directory", "resource": "*", "effect": "allow" },
+
+    // Research and network reads are allowed without confirmation.
+    { "action": "webfetch", "resource": "*", "effect": "allow" },
+    { "action": "websearch", "resource": "*", "effect": "allow" },
+
+    // Keep non-engineering media/browser tools off; this is a hard deny, not a prompt.
+    { "action": "browser", "resource": "*", "effect": "deny" },
+    { "action": "generate_image", "resource": "*", "effect": "deny" },
+    { "action": "generate_video", "resource": "*", "effect": "deny" },
+  ],
+
+  // Hard denies applied after permissions and saved approvals. These are not a
+  // sandbox (shell runs with the user's authority), but they block the direct
+  // publication, remote-mutation, destructive-history/destructive-shell and
+  // shell HTTP publication-bypass commands in OpenCode's shell scanner. The
+  // owner alone pushes commits and tags and publishes.
+  "policies": [
+    { "action": "tool.use", "resource": "shell:git push *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git -C * push *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git -c * push *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git.exe push *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:gh *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:gh.exe *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:cargo publish *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git send-email *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git request-pull *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git remote add *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git remote set-url *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git remote remove *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git remote rm *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git reset --hard *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git clean *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git reflog expire *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:git filter-branch *", "effect": "deny" },
+    // Shell HTTP clients stay blocked as potential publication bypasses;
+    // research uses webfetch/websearch and Cargo/Git network via normal tools.
+    { "action": "tool.use", "resource": "shell:curl *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:curl.exe *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:Invoke-RestMethod *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:Invoke-WebRequest *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:irm *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:iwr *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:wget *", "effect": "deny" },
+    // Destructive filesystem/system commands stay blocked without prompting.
+    { "action": "tool.use", "resource": "shell:Remove-Item *-Recurse*", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:rm -rf *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:rm -fr *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:rd /s *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:rmdir /s *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:diskpart *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:shutdown *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:Restart-Computer *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:Stop-Computer *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:reg delete *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:reg add *", "effect": "deny" },
+  ],
+}

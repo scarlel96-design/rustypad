@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Format, lint, test, build, audit (Windows x64)
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy --target x86_64-pc-windows-msvc --no-self-update
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup default 1.100.0
+
+      - name: Cache Cargo registry, build output, and cargo-audit
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.cargo-audit
+            target
+          key: ${{ runner.os }}-x64-cargo-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-audit-0.23.0
+          restore-keys: |
+            ${{ runner.os }}-x64-cargo-
+
+      - name: Install pinned cargo-audit 0.23.0
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $root = Join-Path $env:USERPROFILE ".cargo-audit"
+          $audit = Join-Path $root "bin\cargo-audit.exe"
+          $expected = "cargo-audit 0.23.0"
+          function Get-DirectAuditVersion {
+            param([string]$Path)
+            $previous = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try {
+              $lines = @(& $Path --version 2>&1 | ForEach-Object { "$_" })
+              $code = $LASTEXITCODE
+            } catch {
+              $lines = @()
+              $code = 1
+            } finally {
+              $ErrorActionPreference = $previous
+            }
+            if ($code -ne 0) { return $null }
+            return (($lines -join "`n").Trim())
+          }
+          $current = $null
+          if (Test-Path -LiteralPath $audit) { $current = Get-DirectAuditVersion -Path $audit }
+          if ($current -ne $expected) {
+            if ($current) { Write-Host "Found '$current' at $audit; installing '$expected'." }
+            if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
+            cargo install cargo-audit --locked --version 0.23.0 --root $root
+            if ($LASTEXITCODE -ne 0) { throw "cargo install cargo-audit 0.23.0 failed" }
+            if (-not (Test-Path -LiteralPath $audit)) { throw "cargo-audit.exe was not installed at $audit" }
+            $current = Get-DirectAuditVersion -Path $audit
+          }
+          if ($current -ne $expected) {
+            throw "Expected '$expected' from $audit --version but got '$current'"
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $root "bin")
+          Write-Host "Verified pinned $expected at $audit"
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Check compilation
+        run: cargo check --all-targets --locked
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Run tests
+        run: cargo test --locked
+
+      - name: Build release
+        run: cargo build --release --locked
+
+      - name: Audit dependencies for known vulnerabilities
+        run: cargo audit

@@ -1,0 +1,661 @@
+//! Interface localization.
+//!
+//! Every user-visible string lives here. English is the reliable fallback for
+//! unknown language codes; Russian is provided as a first-class translation.
+//! Document contents are never translated or passed through this module.
+
+use crate::file_io::{MAX_FILE_SIZE_LABEL, ReadFileError, SaveError};
+
+/// A supported interface language.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Language {
+    /// English (also the fallback).
+    En,
+    /// Russian.
+    Ru,
+}
+
+impl Language {
+    /// Parses a language code (`ru`, `ru-RU`, `en`, `en-US`, ...). Returns
+    /// `None` for codes this build does not translate, so callers fall back to
+    /// English.
+    pub fn from_code(code: &str) -> Option<Self> {
+        let primary = code
+            .trim()
+            .split(['-', '_'])
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        match primary.as_str() {
+            "en" => Some(Self::En),
+            "ru" => Some(Self::Ru),
+            _ => None,
+        }
+    }
+}
+
+/// The language Windows' interface is using, where it can be read.
+pub fn system_language() -> Language {
+    #[cfg(windows)]
+    {
+        use windows::Win32::Globalization::GetUserDefaultUILanguage;
+        // SAFETY: `GetUserDefaultUILanguage` takes no arguments, touches no
+        // caller-owned memory, and always returns a language identifier.
+        let lang_id = unsafe { GetUserDefaultUILanguage() };
+        match lang_id & 0x03ff {
+            0x19 => Language::Ru,
+            _ => Language::En,
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let locale = std::env::var("LANG")
+            .or_else(|_| std::env::var("LC_ALL"))
+            .unwrap_or_default();
+        Language::from_code(&locale).unwrap_or(Language::En)
+    }
+}
+
+/// Resolves a requested language (`None` or `"system"` follows the system;
+/// unknown codes fall back to English).
+pub fn resolve_language(requested: Option<&str>, system: Language) -> Language {
+    match requested.map(str::trim) {
+        None => system,
+        Some(code) if code.is_empty() || code.eq_ignore_ascii_case("system") => system,
+        Some(code) => Language::from_code(code).unwrap_or(Language::En),
+    }
+}
+
+/// Identifiers for fixed interface strings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    /// File menu title.
+    MenuFile,
+    /// Edit menu title.
+    MenuEdit,
+    /// View menu title.
+    MenuView,
+    /// Settings menu title.
+    MenuSettings,
+    /// New document menu item.
+    ItemNew,
+    /// Open menu item.
+    ItemOpen,
+    /// Save menu item.
+    ItemSave,
+    /// Save As menu item.
+    ItemSaveAs,
+    /// Exit menu item.
+    ItemExit,
+    /// Undo menu item.
+    ItemUndo,
+    /// Redo menu item.
+    ItemRedo,
+    /// Cut menu item.
+    ItemCut,
+    /// Copy menu item.
+    ItemCopy,
+    /// Paste menu item.
+    ItemPaste,
+    /// Select all menu item.
+    ItemSelectAll,
+    /// Word wrap menu item.
+    ItemWordWrap,
+    /// About menu item.
+    ItemAbout,
+    /// Appearance section header.
+    SettingsAppearance,
+    /// Follow RustyFiles appearance option.
+    SettingsFollow,
+    /// Local theme section header.
+    SettingsLocalTheme,
+    /// System theme.
+    ThemeSystem,
+    /// Light theme.
+    ThemeLight,
+    /// Dark theme.
+    ThemeDark,
+    /// Black theme.
+    ThemeBlack,
+    /// Untitled document name.
+    Untitled,
+    /// Status bar text for an unsaved document without a path.
+    NewDocument,
+    /// Status bar clean state.
+    StateClean,
+    /// Status bar modified state.
+    StateModified,
+    /// Status bar saved state.
+    StateSaved,
+    /// Cancel button.
+    ButtonCancel,
+    /// Don't Save button.
+    ButtonDontSave,
+    /// Save button.
+    ButtonSave,
+    /// Reload from Disk button.
+    ButtonReload,
+    /// Overwrite Anyway button.
+    ButtonOverwriteAnyway,
+    /// Save Again button.
+    ButtonSaveAgain,
+    /// Overwrite button.
+    ButtonOverwrite,
+    /// OK button.
+    ButtonOk,
+    /// Close button.
+    ButtonClose,
+    /// Restore button.
+    ButtonRestore,
+    /// Discard button.
+    ButtonDiscard,
+    /// Not Now button.
+    ButtonNotNow,
+    /// About slogan.
+    AboutSlogan,
+    /// About body text.
+    AboutBody,
+    /// Recovery dialog title.
+    RecoveryTitle,
+    /// Recovery dialog message before the path note.
+    RecoveryMessage,
+    /// Recovery dialog path note (original file).
+    RecoveryPath,
+    /// Recovery dialog path note (unsaved document).
+    RecoveryNoPath,
+    /// Status bar warning when a recovery snapshot could not be written.
+    RecoveryStatusFailed,
+    /// Status bar warning when an old recovery snapshot could not be removed.
+    RecoveryCleanupFailed,
+    /// Recovery dialog error when a new snapshot could not be written.
+    RecoveryRestoreFailed,
+    /// Recovery dialog error when a snapshot could not be deleted.
+    RecoveryDiscardFailed,
+    /// Extra warning shown in the unsaved prompt when recovery failed.
+    RecoveryCloseWarning,
+    /// Couldn't open file title.
+    ErrorOpenTitle,
+    /// Couldn't save file title.
+    ErrorSaveTitle,
+    /// Couldn't reload file title.
+    ErrorReloadTitle,
+    /// Unsaved dialog body.
+    UnsavedMessage,
+    /// Modified externally conflict title.
+    ConflictModifiedTitle,
+    /// Deleted externally conflict title.
+    ConflictDeletedTitle,
+    /// Appeared conflict title.
+    ConflictAppearedTitle,
+    /// Native Open dialog title.
+    DialogOpenTitle,
+    /// Native Save As dialog title.
+    DialogSaveAsTitle,
+    /// Native Open dialog text-file filter label.
+    FilterTextFiles,
+    /// Native file dialog all-files filter label.
+    FilterAllFiles,
+}
+
+impl Key {
+    /// Every fixed key; used by tests to check both translations exist.
+    pub const ALL: &'static [Key] = &[
+        Key::MenuFile,
+        Key::MenuEdit,
+        Key::MenuView,
+        Key::MenuSettings,
+        Key::ItemNew,
+        Key::ItemOpen,
+        Key::ItemSave,
+        Key::ItemSaveAs,
+        Key::ItemExit,
+        Key::ItemUndo,
+        Key::ItemRedo,
+        Key::ItemCut,
+        Key::ItemCopy,
+        Key::ItemPaste,
+        Key::ItemSelectAll,
+        Key::ItemWordWrap,
+        Key::ItemAbout,
+        Key::SettingsAppearance,
+        Key::SettingsFollow,
+        Key::SettingsLocalTheme,
+        Key::ThemeSystem,
+        Key::ThemeLight,
+        Key::ThemeDark,
+        Key::ThemeBlack,
+        Key::Untitled,
+        Key::NewDocument,
+        Key::StateClean,
+        Key::StateModified,
+        Key::StateSaved,
+        Key::ButtonCancel,
+        Key::ButtonDontSave,
+        Key::ButtonSave,
+        Key::ButtonReload,
+        Key::ButtonOverwriteAnyway,
+        Key::ButtonSaveAgain,
+        Key::ButtonOverwrite,
+        Key::ButtonOk,
+        Key::ButtonClose,
+        Key::ButtonRestore,
+        Key::ButtonDiscard,
+        Key::ButtonNotNow,
+        Key::AboutSlogan,
+        Key::AboutBody,
+        Key::RecoveryTitle,
+        Key::RecoveryMessage,
+        Key::RecoveryPath,
+        Key::RecoveryNoPath,
+        Key::RecoveryStatusFailed,
+        Key::RecoveryCleanupFailed,
+        Key::RecoveryRestoreFailed,
+        Key::RecoveryDiscardFailed,
+        Key::RecoveryCloseWarning,
+        Key::ErrorOpenTitle,
+        Key::ErrorSaveTitle,
+        Key::ErrorReloadTitle,
+        Key::UnsavedMessage,
+        Key::ConflictModifiedTitle,
+        Key::ConflictDeletedTitle,
+        Key::ConflictAppearedTitle,
+        Key::DialogOpenTitle,
+        Key::DialogSaveAsTitle,
+        Key::FilterTextFiles,
+        Key::FilterAllFiles,
+    ];
+}
+
+/// Returns a fixed interface string in `language`.
+pub fn text(language: Language, key: Key) -> &'static str {
+    use Key::*;
+    use Language::{En, Ru};
+    match (language, key) {
+        (En, MenuFile) => "File",
+        (Ru, MenuFile) => "Файл",
+        (En, MenuEdit) => "Edit",
+        (Ru, MenuEdit) => "Правка",
+        (En, MenuView) => "View",
+        (Ru, MenuView) => "Вид",
+        (En, MenuSettings) => "Settings",
+        (Ru, MenuSettings) => "Настройки",
+        (En, ItemNew) => "New",
+        (Ru, ItemNew) => "Создать",
+        (En, ItemOpen) => "Open…",
+        (Ru, ItemOpen) => "Открыть…",
+        (En, ItemSave) => "Save",
+        (Ru, ItemSave) => "Сохранить",
+        (En, ItemSaveAs) => "Save As…",
+        (Ru, ItemSaveAs) => "Сохранить как…",
+        (En, ItemExit) => "Exit",
+        (Ru, ItemExit) => "Выход",
+        (En, ItemUndo) => "Undo",
+        (Ru, ItemUndo) => "Отменить",
+        (En, ItemRedo) => "Redo",
+        (Ru, ItemRedo) => "Повторить",
+        (En, ItemCut) => "Cut",
+        (Ru, ItemCut) => "Вырезать",
+        (En, ItemCopy) => "Copy",
+        (Ru, ItemCopy) => "Копировать",
+        (En, ItemPaste) => "Paste",
+        (Ru, ItemPaste) => "Вставить",
+        (En, ItemSelectAll) => "Select All",
+        (Ru, ItemSelectAll) => "Выделить всё",
+        (En, ItemWordWrap) => "Word Wrap",
+        (Ru, ItemWordWrap) => "Перенос по словам",
+        (En, ItemAbout) => "About rustypad",
+        (Ru, ItemAbout) => "О программе rustypad",
+        (En, SettingsAppearance) => "Appearance",
+        (Ru, SettingsAppearance) => "Оформление",
+        (En, SettingsFollow) => "Follow RustyFiles",
+        (Ru, SettingsFollow) => "Следовать за RustyFiles",
+        (En, SettingsLocalTheme) => "Local theme",
+        (Ru, SettingsLocalTheme) => "Локальная тема",
+        (En, ThemeSystem) => "System",
+        (Ru, ThemeSystem) => "Системная",
+        (En, ThemeLight) => "Light",
+        (Ru, ThemeLight) => "Светлая",
+        (En, ThemeDark) => "Dark",
+        (Ru, ThemeDark) => "Тёмная",
+        (En, ThemeBlack) => "Black",
+        (Ru, ThemeBlack) => "Чёрная",
+        (En, Untitled) => "Untitled",
+        (Ru, Untitled) => "Без имени",
+        (En, NewDocument) => "New document",
+        (Ru, NewDocument) => "Новый документ",
+        (En, StateClean) => "Clean",
+        (Ru, StateClean) => "Без изменений",
+        (En, StateModified) => "Modified",
+        (Ru, StateModified) => "Изменён",
+        (En, StateSaved) => "Saved",
+        (Ru, StateSaved) => "Сохранён",
+        (En, ButtonCancel) => "Cancel",
+        (Ru, ButtonCancel) => "Отмена",
+        (En, ButtonDontSave) => "Don't Save",
+        (Ru, ButtonDontSave) => "Не сохранять",
+        (En, ButtonSave) => "Save",
+        (Ru, ButtonSave) => "Сохранить",
+        (En, ButtonReload) => "Reload from Disk",
+        (Ru, ButtonReload) => "Загрузить с диска",
+        (En, ButtonOverwriteAnyway) => "Overwrite Anyway",
+        (Ru, ButtonOverwriteAnyway) => "Всё равно перезаписать",
+        (En, ButtonSaveAgain) => "Save Again",
+        (Ru, ButtonSaveAgain) => "Сохранить снова",
+        (En, ButtonOverwrite) => "Overwrite",
+        (Ru, ButtonOverwrite) => "Перезаписать",
+        (En, ButtonOk) => "OK",
+        (Ru, ButtonOk) => "ОК",
+        (En, ButtonClose) => "Close",
+        (Ru, ButtonClose) => "Закрыть",
+        (En, ButtonRestore) => "Restore",
+        (Ru, ButtonRestore) => "Восстановить",
+        (En, ButtonDiscard) => "Discard",
+        (Ru, ButtonDiscard) => "Удалить",
+        (En, ButtonNotNow) => "Not Now",
+        (Ru, ButtonNotNow) => "Не сейчас",
+        (En, AboutSlogan) => "Lightweight. Native. Simple.",
+        (Ru, AboutSlogan) => "Лёгкий. Нативный. Простой.",
+        (En, AboutBody) => {
+            "A focused plain-text editor for Windows, designed to fit into the RustyFiles desktop ecosystem.\n\nMIT License. No telemetry, no ads, and no account required. Your documents stay on your computer."
+        }
+        (Ru, AboutBody) => {
+            "Лёгкий текстовый редактор для Windows, созданный для экосистемы RustyFiles.\n\nЛицензия MIT. Без телеметрии, рекламы и учётных записей. Ваши документы остаются на вашем компьютере."
+        }
+        (En, RecoveryTitle) => "Unsaved text recovered",
+        (Ru, RecoveryTitle) => "Найден несохранённый текст",
+        (En, RecoveryMessage) => {
+            "rustypad closed before saving a document. Its text was kept locally and can be restored as a new document."
+        }
+        (Ru, RecoveryMessage) => {
+            "rustypad завершился, не сохранив документ. Текст был сохранён локально и может быть восстановлен как новый документ."
+        }
+        (En, RecoveryPath) => "Original file:",
+        (Ru, RecoveryPath) => "Исходный файл:",
+        (En, RecoveryNoPath) => "The document had not been saved to a file yet.",
+        (Ru, RecoveryNoPath) => "Документ ещё не был сохранён в файл.",
+        (En, RecoveryStatusFailed) => "Recovery copy not saved",
+        (Ru, RecoveryStatusFailed) => "Копия не сохранена",
+        (En, RecoveryCleanupFailed) => "Old recovery copy not removed",
+        (Ru, RecoveryCleanupFailed) => "Старая копия не удалена",
+        (En, RecoveryRestoreFailed) => {
+            "rustypad couldn't save a new recovery copy, so the recovered text was not loaded. Your text was not changed. Check free disk space and folder permissions, then choose Restore again."
+        }
+        (Ru, RecoveryRestoreFailed) => {
+            "rustypad не смог сохранить новую резервную копию, поэтому восстановленный текст не загружен. Текст не изменён. Проверьте свободное место и права на папку и снова нажмите «Восстановить»."
+        }
+        (En, RecoveryDiscardFailed) => {
+            "rustypad couldn't delete the recovery file. Check folder permissions and try again."
+        }
+        (Ru, RecoveryDiscardFailed) => {
+            "rustypad не смог удалить файл восстановления. Проверьте права на папку и повторите."
+        }
+        (En, RecoveryCloseWarning) => {
+            "Warning: the latest changes could not be copied to the local recovery folder. If rustypad closes or its process ends now, those changes may be lost."
+        }
+        (Ru, RecoveryCloseWarning) => {
+            "Внимание: последние изменения не удалось записать в локальную папку восстановления. Если сейчас закрыть rustypad или завершить его процесс, эти изменения могут быть потеряны."
+        }
+        (En, ErrorOpenTitle) => "Couldn't open file",
+        (Ru, ErrorOpenTitle) => "Не удалось открыть файл",
+        (En, ErrorSaveTitle) => "Couldn't save file",
+        (Ru, ErrorSaveTitle) => "Не удалось сохранить файл",
+        (En, ErrorReloadTitle) => "Couldn't reload file",
+        (Ru, ErrorReloadTitle) => "Не удалось загрузить файл",
+        (En, UnsavedMessage) => "Your changes will be lost if you don't save them.",
+        (Ru, UnsavedMessage) => "Если не сохранить изменения, они будут потеряны.",
+        (En, ConflictModifiedTitle) => "File changed on disk",
+        (Ru, ConflictModifiedTitle) => "Файл изменён на диске",
+        (En, ConflictDeletedTitle) => "File no longer exists",
+        (Ru, ConflictDeletedTitle) => "Файла больше нет",
+        (En, ConflictAppearedTitle) => "File already exists",
+        (Ru, ConflictAppearedTitle) => "Файл уже существует",
+        (En, DialogOpenTitle) => "Open",
+        (Ru, DialogOpenTitle) => "Открыть",
+        (En, DialogSaveAsTitle) => "Save As",
+        (Ru, DialogSaveAsTitle) => "Сохранить как",
+        (En, FilterTextFiles) => {
+            "Text files (*.txt; *.md; *.log; *.csv; *.json; *.toml; *.xml; *.yaml; *.yml)"
+        }
+        (Ru, FilterTextFiles) => {
+            "Текстовые файлы (*.txt; *.md; *.log; *.csv; *.json; *.toml; *.xml; *.yaml; *.yml)"
+        }
+        (En, FilterAllFiles) => "All files (*.*)",
+        (Ru, FilterAllFiles) => "Все файлы (*.*)",
+    }
+}
+
+/// Unsaved-changes dialog title with the document name.
+pub fn unsaved_title(language: Language, name: &str) -> String {
+    match language {
+        Language::En => format!("Save changes to \"{name}\"?"),
+        Language::Ru => format!("Сохранить изменения в «{name}»?"),
+    }
+}
+
+/// Modified-externally conflict message.
+pub fn conflict_modified_message(language: Language, name: &str) -> String {
+    match language {
+        Language::En => format!(
+            "\"{name}\" was modified outside rustypad since you opened or last saved it.\n\nrustypad did not overwrite the newer version. Reload from Disk discards your edits here; Overwrite Anyway replaces the disk file with your version."
+        ),
+        Language::Ru => format!(
+            "Файл «{name}» был изменён вне rustypad после открытия или последнего сохранения.\n\nrustypad не стал перезаписывать новую версию. «Загрузить с диска» отменит ваши правки здесь; «Всё равно перезаписать» заменит файл на диске вашей версией."
+        ),
+    }
+}
+
+/// Deleted-externally conflict message.
+pub fn conflict_deleted_message(language: Language, name: &str) -> String {
+    match language {
+        Language::En => format!(
+            "\"{name}\" was moved or deleted outside rustypad.\n\nChoose Save Again to recreate it at the same path, or Cancel to keep your document open without saving."
+        ),
+        Language::Ru => format!(
+            "Файл «{name}» был перемещён или удалён вне rustypad.\n\nВыберите «Сохранить снова», чтобы создать его по тому же пути, или «Отмена», чтобы оставить документ открытым без сохранения."
+        ),
+    }
+}
+
+/// Appeared-at-path conflict message.
+pub fn conflict_appeared_message(language: Language, name: &str) -> String {
+    match language {
+        Language::En => format!(
+            "\"{name}\" already exists at this location.\n\nrustypad did not overwrite it. Choose Overwrite to replace it, or Cancel to keep both files."
+        ),
+        Language::Ru => format!(
+            "Файл «{name}» уже существует в этой папке.\n\nrustypad не стал его перезаписывать. Выберите «Перезаписать», чтобы заменить его, или «Отмена», чтобы сохранить оба файла."
+        ),
+    }
+}
+
+/// Recovery dialog message.
+pub fn recovery_message(language: Language, original_path: Option<&str>) -> String {
+    let mut message = text(language, Key::RecoveryMessage).to_string();
+    message.push_str("\n\n");
+    match original_path {
+        Some(path) => {
+            message.push_str(text(language, Key::RecoveryPath));
+            message.push(' ');
+            message.push_str(path);
+        }
+        None => message.push_str(text(language, Key::RecoveryNoPath)),
+    }
+    message
+}
+
+/// Unsaved-changes dialog message, with an extra warning when the latest
+/// changes could not be copied to the local recovery folder.
+pub fn unsaved_message(language: Language, recovery_failed: bool) -> String {
+    let mut message = text(language, Key::UnsavedMessage).to_string();
+    if recovery_failed {
+        message.push_str("\n\n");
+        message.push_str(text(language, Key::RecoveryCloseWarning));
+    }
+    message
+}
+
+/// Status bar cursor position.
+pub fn cursor_label(language: Language, line: usize, column: usize) -> String {
+    match language {
+        Language::En => format!("Ln {line}, Col {column}"),
+        Language::Ru => format!("Стр. {line}, стлб. {column}"),
+    }
+}
+
+/// Localized explanation for a file-open error.
+pub fn read_error_message(language: Language, error: &ReadFileError) -> String {
+    match language {
+        Language::En => error.user_message(),
+        Language::Ru => match error {
+            ReadFileError::NotFound(path) => format!(
+                "Файл не найден.\n\n{}\n\nВозможно, он был перемещён, переименован или удалён.",
+                path.display()
+            ),
+            ReadFileError::PermissionDenied(path) => format!(
+                "У rustypad нет разрешения открыть этот файл.\n\n{}\n\nПроверьте права на файл или выберите другой файл.",
+                path.display()
+            ),
+            ReadFileError::IsDirectory(path) => {
+                format!("Это папка, а не текстовый файл.\n\n{}", path.display())
+            }
+            ReadFileError::TooLarge { path, size } => format!(
+                "Файл слишком большой, чтобы открыть его безопасно.\n\n{}\n\nЕго размер — {size} байт; текущий предел — {MAX_FILE_SIZE_LABEL}. Файл не загружался и остался нетронутым.",
+                path.display()
+            ),
+            ReadFileError::Binary(path) => format!(
+                "Похоже, это двоичный файл, поэтому rustypad не стал его открывать.\n\n{}\n\nrustypad работает только с простым текстом и не рискует повредить двоичные данные.",
+                path.display()
+            ),
+            ReadFileError::UnsupportedEncoding { path, encoding } => format!(
+                "Файл использует кодировку {encoding}, которую rustypad пока не поддерживает.\n\n{}\n\nФайл не открывался и не преобразовывался. Сохраните его как UTF-8 в другой программе и попробуйте снова.",
+                path.display()
+            ),
+            ReadFileError::InvalidUtf8(path) => format!(
+                "Файл не является корректным UTF-8 и может использовать другую кодировку.\n\n{}\n\nrustypad не стал его открывать или преобразовывать, поэтому исходный файл не тронут.",
+                path.display()
+            ),
+            ReadFileError::Io { path, message } => format!(
+                "Не удалось прочитать файл.\n\n{}\n\n{message}",
+                path.display()
+            ),
+        },
+    }
+}
+
+/// Localized explanation for a save error.
+pub fn save_error_message(language: Language, error: &SaveError) -> String {
+    match language {
+        Language::En => error.user_message(),
+        Language::Ru => match error {
+            SaveError::Conflict(crate::file_io::ConflictKind::ModifiedExternally) => {
+                "Файл изменился на диске после открытия или последнего сохранения.\n\nrustypad остановился до перезаписи. Выберите «Всё равно перезаписать», чтобы заменить новую версию, «Загрузить с диска», чтобы отменить правки в этом окне, или «Отмена».".to_string()
+            }
+            SaveError::Conflict(crate::file_io::ConflictKind::DeletedExternally) => {
+                "Файл был перемещён или удалён вне rustypad.\n\nВыберите «Всё равно перезаписать», чтобы сохранить его снова по этому пути, или «Отмена».".to_string()
+            }
+            SaveError::Conflict(crate::file_io::ConflictKind::Appeared) => {
+                "По этому пути уже существует файл.\n\nrustypad не стал его перезаписывать. Выберите «Всё равно перезаписать», чтобы заменить его, или «Отмена».".to_string()
+            }
+            SaveError::IsDirectory(path) => {
+                format!("Это папка, а не файл.\n\n{}", path.display())
+            }
+            SaveError::ReadOnly(path) => format!(
+                "Файл доступен только для чтения.\n\n{}\n\nrustypad не стал его изменять. Снимите атрибут «Только чтение» в Проводнике или используйте «Сохранить как», чтобы создать новый файл.",
+                path.display()
+            ),
+            SaveError::PermissionDenied(path) => format!(
+                "У rustypad нет разрешения сохранить этот файл.\n\n{}\n\nВозможно, файл открыт в другой программе или папка не разрешает запись. Исходный файл остался нетронутым.",
+                path.display()
+            ),
+            SaveError::ParentMissing(path) => format!(
+                "Папка для этого файла не существует.\n\n{}\n\nСначала создайте папку или выберите другое место.",
+                path.display()
+            ),
+            SaveError::Io { path, message } => format!(
+                "Не удалось сохранить файл.\n\n{}\n\n{message}",
+                path.display()
+            ),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::file_io::ConflictKind;
+
+    #[test]
+    fn every_fixed_key_has_text_in_both_languages() {
+        for &key in Key::ALL {
+            for language in [Language::En, Language::Ru] {
+                assert!(
+                    !text(language, key).trim().is_empty(),
+                    "{language:?} is missing {key:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn english_is_the_fallback_for_unknown_languages() {
+        let system = Language::Ru;
+        assert_eq!(resolve_language(Some("en"), system), Language::En);
+        assert_eq!(resolve_language(Some("ru-RU"), system), Language::Ru);
+        assert_eq!(resolve_language(Some("ru_RU"), system), Language::Ru);
+        assert_eq!(resolve_language(Some("de"), system), Language::En);
+        assert_eq!(resolve_language(Some("tr"), system), Language::En);
+        assert_eq!(resolve_language(Some("system"), system), Language::Ru);
+        assert_eq!(resolve_language(None, system), Language::Ru);
+        assert_eq!(resolve_language(Some("  "), Language::En), Language::En);
+        assert_eq!(Language::from_code("RU"), Some(Language::Ru));
+        assert_eq!(Language::from_code("en-US"), Some(Language::En));
+        assert_eq!(Language::from_code("de"), None);
+    }
+
+    #[test]
+    fn russian_strings_are_actually_translated() {
+        assert_eq!(text(Language::Ru, Key::MenuFile), "Файл");
+        assert_ne!(
+            text(Language::Ru, Key::SettingsFollow),
+            text(Language::En, Key::SettingsFollow)
+        );
+        assert!(unsaved_title(Language::Ru, "a.txt").contains("a.txt"));
+        assert!(cursor_label(Language::Ru, 3, 7).contains('3'));
+        assert!(cursor_label(Language::En, 3, 7).contains("Ln 3"));
+    }
+
+    #[test]
+    fn unsaved_message_adds_recovery_warning_only_when_needed() {
+        for language in [Language::En, Language::Ru] {
+            let plain = unsaved_message(language, false);
+            assert_eq!(plain, text(language, Key::UnsavedMessage));
+            let warned = unsaved_message(language, true);
+            assert!(warned.starts_with(&plain));
+            assert!(warned.ends_with(text(language, Key::RecoveryCloseWarning)));
+            assert_ne!(warned, plain);
+        }
+        for key in [
+            Key::RecoveryStatusFailed,
+            Key::RecoveryCleanupFailed,
+            Key::RecoveryRestoreFailed,
+            Key::RecoveryDiscardFailed,
+            Key::RecoveryCloseWarning,
+        ] {
+            assert_ne!(text(Language::En, key), text(Language::Ru, key));
+        }
+    }
+
+    #[test]
+    fn localized_errors_keep_paths_and_avoid_document_text() {
+        let path = std::path::PathBuf::from(r"C:\Notes\файл.txt");
+        let read = ReadFileError::NotFound(path.clone());
+        let en = read_error_message(Language::En, &read);
+        let ru = read_error_message(Language::Ru, &read);
+        assert!(en.contains("файл.txt") && ru.contains("файл.txt"));
+        assert!(ru.contains("не найден"));
+        let save = SaveError::Conflict(ConflictKind::ModifiedExternally);
+        assert!(save_error_message(Language::Ru, &save).contains("изменился на диске"));
+        let save = SaveError::ReadOnly(path);
+        assert!(save_error_message(Language::Ru, &save).contains("файл.txt"));
+    }
+}

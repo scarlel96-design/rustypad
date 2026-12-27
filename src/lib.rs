@@ -1,0 +1,32 @@
+//! rustypad - a lightweight, native plain-text editor and a community add-on
+//! for the RustyFiles desktop ecosystem.
+//!
+//! The crate is split into small modules so that file safety, look resolution
+//! and document behaviour can be tested without opening a window:
+//!
+//! - [`cli`] parses command-line arguments (including RustyFiles add-on flags).
+//! - [`file_io`] reads and writes text files conservatively and atomically.
+//! - [`document`] keeps document metadata and cursor helpers.
+//! - [`settings`] persists the few user preferences outside the add-on folder.
+//! - [`look`] parses, resolves and watches RustyFiles' `look.json`.
+//! - [`theme`] resolves appearance priority and maps palettes into GPUI.
+//! - [`materials`] applies real Windows materials and HyperGlass (`rf-glass`).
+//! - [`i18n`] holds every user-visible string (English and Russian).
+//! - [`recovery`] keeps local snapshots of unsaved text against forced exits.
+//! - [`assets`] embeds the original icon and interface icons.
+//! - [`app`] is the GPUI window, editor workflow, menus, and dialogs.
+
+pub mod app;
+pub mod assets;
+pub mod cli;
+pub mod document;
+pub mod file_dialog;
+pub mod file_io;
+pub mod i18n;
+pub mod look;
+pub mod materials;
+pub mod recovery;
+pub mod settings;
+pub mod theme;
+
+pub use app::run;
