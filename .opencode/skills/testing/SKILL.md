@@ -30,8 +30,12 @@ Owner double-click scripts (safe to rerun):
   absent/wrong.
 - `package.bat` — builds `dist\rustypad-0.1.0-x64.zip`, `.sha256`,
   `rustypad-256.png`, `package-manifest.json` marked `local-build`.
-- `addon-check.bat` — local readiness report (Stage A PASS; B/C expected
-  pending before public release).
+- `addon-check.bat` — local readiness report (Stage A PASS; the Stage B/C
+  section looks for `dist\release-metadata.json`, `dist\addons-entry.json`,
+  `dist\addons.patch` and compares metadata hash/size with the local
+  `dist\rustypad-0.1.0-x64.zip`; the local-build ZIP differs, so for a local
+  B/C PASS copy the public release's metadata + CI ZIP/`.sha256` into gitignored
+  `dist\` — optional, not catalog provenance).
 - `test-addon.bat` — isolated RustyFiles stand (local manifest or
   `-PublicEntry`); `-SkipPackage -PrepareOnly` prepares without launching.
 - `test-addon-lifecycle.bat` — owner-guided semi-automated Remove/Update
@@ -83,6 +87,74 @@ skips final "press Enter" pauses, not owner clicks in RustyFiles).
   2026-12-27 (`E2E_RECOVERY_OK`, temp/process cleanup verified; negative `-Exe`
   path fails cleanly).
 
+## Public release verification (2026-12-27)
+
+- Clean-history public repo `thebefast6239/rustypad`: `main` = 3 commits, tag
+  `v0.1.0` = `31ceda6`; fresh clone/API audit: only refs `main` + `v0.1.0`, 132
+  paths, no owner guides/private/tooling files in history. CI run `52125419364`
+  success; Release run `52125424062` (tag `v0.1.0`) `build` + `publish` jobs
+  both success; release `v0.1.0` published 2026-12-27T15:06:22Z by
+  `github-actions[bot]` with 4 assets (ZIP 6,528,740 bytes, SHA-256
+  `d1d6b8dc28574082d88cecdad8d28852695efd3dbfabc86da5bcf45d143880bd`,
+  `.sha256`, `rustypad-256.png`, `release-metadata.json`). Old pre-clean runs
+  are historical only, not provenance; post-tag commits (`0635357`, `073a5c4`
+  and docs) are not in the 0.1.0 archive.
+- `scripts\prepare-addon-entry.ps1` (fixes `0635357` CRLF/ZIP+MZ and `073a5c4`
+  single backslashes in `description`/`usage`) plain invocation exit 0; final
+  artifacts in gitignored `dist\`: `addons-entry.json` 2,699 B (sha256
+  `f13bddbcd1a7f473571539ddb33a8fff1da22211994b07f89765ae621a183e1f`; parsed
+  paths single-backslash `%APPDATA%\rustypad`,
+  `%LOCALAPPDATA%\rustypad`, `%APPDATA%\rustypad\settings.json`; raw JSON normal
+  `\\` escapes), `addons.patch` 3,165 B (sha256
+  `ac9c4f8ae346d64496a8d245d79a4e0f60683547397e89df5bee605d5c9ac235`; 38 lines,
+  hunk `@@ -789,6 +789,33 @@`, 27 added data lines, 0 removed) and
+  `addons.json.new` 90,073 B (sha256
+  `b7f6379a9cfeb92a2e3920497214e9a5a99042f53590fcc8bd0df4a2c70f2b06`; 24
+  entries). Upstream `addons.json` at `f93bce69` and unchanged at `c34d2e7c`
+  (23 entries, 87,291 B, sha256
+  `7f206557a68f923ef120d23504b9e3f471639640fa93ce953735426fb2d8c639`, last
+  `rusty-rdc`; new since `fc08c41`: `mrpicker`, `rusty-rdc`); patch appends
+  after `rusty-rdc`; `git apply --check`/`git apply` exit 0 at both and result
+  byte-identical to `addons.json.new`, old 23 entries unchanged. Templates are
+  historical placeholders only.
+- Public HTTPS GUI check in isolated copy of installed RustyFiles
+  `1.3.5-nightly.20261225.g71619f2` (owner's main RustyFiles untouched;
+  `test-addon.ps1 -SkipPackage -PublicEntry dist\addons-entry.json`): install
+  from add-on card with SHA-256 check + logo, exactly 4 installed files,
+  `installed.json` 0.1.0; Open (`--theme system --lang system`,
+  `RUSTYFILES_LOOK`); live look dark/mica → light/solid → dark/mica (~1 s,
+  unsaved text preserved); Remove with unsaved text (window gone ~5 s, recovery
+  snapshot preserved; two runtime-locked files remained on disk after remove
+  because the process was exiting — upstream nuance, not data-safety); standalone
+  Restore restored exact text via handoff. **Update stayed PARTIAL:** no second
+  public release update tested (only earlier local same-bytes 0.1.0→0.1.1
+  simulation).
+- Upstream catalog tests with FINAL regenerated entry in temp shallow clones at
+  `f93bce69c831abe3babf22aa9fc613f9701aeb69` and
+  `c34d2e7cd7660bb8c5479c327942f16b53989e3c`: `cargo test -p rf-app --lib
+  addons_page --locked` → **13 passed, 0 failed, 0 ignored** at both (2889
+  filtered at `f93bce69`, compile 10m45s; 2892 at `c34d2e7c`); `who_made_an_addon
+  --locked` → 1 passed at both; only pre-existing upstream warnings. Earlier at
+  `fc08c41` with previous wording: 13 passed (2879 filtered; historical).
+  Generic catalog/list/search/logo/locale checks only (they do not assert
+  rustypad-specific URL/SHA-256/size).
+- Fresh upstream audit 2026-12-27 ~15:40 UTC: `main` = `fc08c41` (577 ahead of
+  `11c2033`, 627 ahead of pin `d8a815d`); optional `locales` in
+  `docs/addons.md`; `addons.json` at `fc08c41` 21 entries, last `obriva`; no
+  mandatory adaptation. Catalog follow-up same day: `main` advanced to `f93bce69` then
+  `c34d2e7c` (10 changed non-catalog `rf-*` files; `addons.json` unchanged
+  between them: 23 entries, 87,291 B, sha256
+  `7f206557a68f923ef120d23504b9e3f471639640fa93ce953735426fb2d8c639`, last
+  `rusty-rdc`);
+  no full upstream re-audit after `fc08c41` — re-check `main` before the PR.
+- QA controls at `31ceda6` + `0635357`: fmt/check/clippy/test (115 passed)/
+  `git diff --check` exit 0; PS 5.1 + pwsh 7.7.1 AST parse OK. At `073a5c4`:
+  fmt/clippy/test (115 passed) exit 0; script AST parse OK (18,472 B, UTF-8 BOM,
+  311 CRLF); `git diff --check` clean. Reviewer verdict for `0635357`: APPROVE
+  (no BLOCKER/HIGH/MEDIUM; LOW docs sync fixed in this docs change; NIT
+  optional, no code change). Reviewer delta review for `073a5c4`: APPROVE
+  (flagged only stale docs facts, fixed in this docs update).
+
 ## Isolated RustyFiles stand
 
 - `test-addon.bat` / `scripts/test-addon.ps1` copies installed RustyFiles to
@@ -99,8 +171,14 @@ skips final "press Enter" pauses, not owner clicks in RustyFiles).
   documents for destructive/forced-termination tests. Use temp dirs; tests use
   `RUSTYPAD_CONFIG_DIR` for isolation.
 - Local manifest/lifecycle simulations do not replace public HTTPS release
-  verification after a real GitHub Actions release (`docs/RELEASE.md`).
-- `addon-check.bat` report: Stage A PASS, B/C pending is expected locally.
+  verification. The public HTTPS run against `v0.1.0` is recorded above; the
+  full interactive `test-addon-lifecycle.bat` flow and a real version-to-version
+  update through a second public release remain owner-manual/untested.
+- `addon-check.bat` report: Stage A PASS; Stage B/C PASS locally only if the
+  gitignored `dist\` holds the public release's `release-metadata.json`, the
+  CI-built ZIP/`.sha256` (matching metadata), and generated
+  `addons-entry.json`/`addons.patch` (otherwise those lines show yellow
+  "missing").
 
 ## Quality gates (proportional)
 
@@ -119,7 +197,11 @@ skips final "press Enter" pauses, not owner clicks in RustyFiles).
   integration, UI or data-safety changes; BLOCKER/HIGH fixed. Pre-release
   hardening review finished with no BLOCKER/HIGH (1 MEDIUM + 4 LOW fixed/
   addressed, 2 SUGGESTION residuals: rare PID-reuse test flake, real Actions
-  live API unverified).
+  live API unverified). Post-release script-fix review (`0635357`): APPROVE,
+  no BLOCKER/HIGH/MEDIUM; LOW was docs sync (fixed in this docs change); one
+  optional NIT (case-insensitive ZIP names / single Read loop), no code change.
+  Reviewer delta review (`073a5c4`, single-backslash fix): APPROVE; only stale
+  docs facts flagged (fixed in this docs update).
 - Gate 6 Documentation: affected docs/status/upstream tracking updated, manual
   checklist accurate.
 - Gate 7 Owner Handoff: build ready, Git clean/committed locally, simple owner
@@ -138,14 +220,15 @@ Always separate: automated test result, real-process window-message check,
 real GUI capture/check, simulation (e.g. local Update 0.1.0→0.1.1), owner
 manual check, and unverified scenario.
 
-Known unverified areas (as of 2026-12-27): clean-history GitHub Actions
-`release.yml` rerun after the draft-URL fix (first run: CI + `build` job passed;
-`publish` failed on the fixed draft check; locally validated with YAML/AST/
-temp-dir/mock-`gh`),
-public HTTPS install/update/remove, final `prepare-addon-entry.ps1` output and
-upstream `addons_page` test with the final entry, full interactive
+Known unverified areas (as of 2026-12-27 after the public `v0.1.0` release):
+owner PR submission to `gelenmedya/rustyfiles` and maintainer acceptance
+(catalog listing), version-to-version update through a second public release
+(only local same-bytes 0.1.0→0.1.1 simulation), full interactive
 `test-addon-lifecycle.bat` flow (owner clicks), visual review of the new
 recovery failure warnings/inline dialog errors (EN/RU, scales 87–125%),
 Windows DPI 125/150%, physical Cyrillic/IME, full native dialog visual review,
 every RustyFiles UI appearance control individually, forced GPU failure/old
-Windows fallback at runtime, ARM64.
+Windows fallback at runtime, ARM64. (Clean-history CI/release, real
+`prepare-addon-entry.ps1` output, public HTTPS install/Open/live look/Remove +
+recovery, and upstream `addons_page` 13/13 with the final entry are verified —
+see above.)

@@ -328,7 +328,7 @@ A task is done only when:
 
 ## 11. Stage status and next steps
 
-Stage **A (Local Add-on Ready)** is implemented in 0.1.0: look.json parsing and
+Stage **A (Local Add-on Ready)** passed locally in 0.1.0: look.json parsing and
 live watching, themes (system/light/dark/Black), semantic palette, real
 materials (Solid, Mica, Mica Alt, Acrylic, HyperGlass through pinned `rf-glass`
 with fallbacks), fonts/text scaling, English/Russian localization, compatible
@@ -338,22 +338,44 @@ interval, surfaced write/cleanup failures, stale-temp recovery), catalog-shaped
 packaging, a two-job least-privilege tag-driven release workflow with pinned
 `cargo-audit` 0.23.0 and vetted actions, isolated test stand, lifecycle and
 real-process recovery scripts, readiness checker, catalog entry/patch
-templates, and compliance/submission docs. The pre-release hardening changes
-are verified locally, and a first public GitHub Actions run on the pre-clean
-history passed CI and the release `build` job; the `publish` job's draft-URL
-check bug was fixed locally, and a clean-history GitHub rerun is pending.
+generation script (the old template files remain only as historical
+placeholders required by `addon-check.ps1`), and compliance/submission docs.
 
-Not done locally (owner/public actions required): recreate the public GitHub
-repository without owner-only guides, push clean `main`, run public CI, push
-`v0.1.0` tag, let GitHub Actions build and attach the official ZIP/icon/metadata,
-run `scripts/prepare-addon-entry.ps1`,
-verify installation/update/removal through a real RustyFiles from public HTTPS
-release, run upstream `cargo test -p rf-app --lib addons_page` on a copy with
-the final entry, and submit the PR. Until accepted by the RustyFiles maintainer,
-rustypad is an independent community project, not an official or approved add-on.
+Stage **B (Release Ready)** is complete for 0.1.0: the clean-history public
+repository `thebefast6239/rustypad` (`main` = 3 commits; tag `v0.1.0` =
+`31ceda6`; no owner guides anywhere in history) passed CI (run `52125419364`)
+and the two-job release workflow (run `52125424062`, both jobs success);
+release `v0.1.0` was published by GitHub Actions on 2026-12-27 with four assets
+(ZIP 6,528,740 bytes, SHA-256
+`d1d6b8dc28574082d88cecdad8d28852695efd3dbfabc86da5bcf45d143880bd`; `.sha256`,
+`rustypad-256.png`, `release-metadata.json`) attached by `github-actions[bot]`.
+The final catalog entry/patch were generated from that release by the fixed
+`scripts/prepare-addon-entry.ps1` (`0635357` CRLF/ZIP hardening + `073a5c4`
+single-backslash paths; local `dist\` artifacts, not committed), public HTTPS
+install/Open/live look/Remove + recovery restore were verified in an isolated
+RustyFiles copy, the upstream catalog tests with the final entry passed 13/13
+at `f93bce69` and `c34d2e7c` (earlier 13/13 at `fc08c41`), and a fresh upstream
+audit at `fc08c41` found no mandatory adaptation. Upstream `main` is still
+moving (`addons.json` unchanged between `f93bce69` and `c34d2e7c`: 23 entries,
+last `rusty-rdc`). Post-tag commits on `main` (`0635357`, `073a5c4` and docs)
+are not in the published 0.1.0 archive.
+
+Stage **C (Submission Ready)** is ready for the owner: all technical
+verification is complete (only version-to-version update from a second public
+release remains untested, with a local same-bytes simulation only), and the
+final PR title/body with real links and values is in `docs/ADDON_SUBMISSION.md`.
+The PR has **not been submitted yet**; the owner alone submits it to
+`gelenmedya/rustyfiles` via the GitHub web UI (only `addons.json`, one entry
+appended; re-fetch upstream `main` and rerun `scripts/prepare-addon-entry.ps1`
+if `addons.json` moved since `f93bce69`/`c34d2e7c`). Official listing requires
+maintainer acceptance; until then rustypad is an independent community project,
+not an official or approved add-on. Remaining manual/unverified items: full
+interactive `test-addon-lifecycle.bat`, DPI 125/150%, physical Cyrillic/IME,
+forced GPU failure/old-Windows fallback, full appearance-control click-through
+and ARM64; binaries are not code-signed.
 
 Do not start 0.2.0 editor features (tabs, find/replace, etc.) until the owner
-finishes publishing and real RustyFiles catalog verification.
+finishes the catalog PR and the add-on is accepted and verified in RustyFiles.
 
 The autonomous engineering system (**rustypad Agent Team V2**) is configured in
 the project and documented in `docs/AGENT_SYSTEM.md`; see also

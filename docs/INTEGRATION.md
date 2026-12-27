@@ -11,14 +11,31 @@ claim partnership with or endorsement by the RustyFiles author.
 - Branch `main`, commit **`d8a815dac73a374ae00fd76a747cae0e1d870ca8`**
   (2026-12-27 04:08:44 +03:00, "The first letter of a menu row's name marks it
   when no row has that key"), shallow clone studied for this adaptation.
-- Later fresh check (2026-12-27): `main` reached
+- Later fresh checks (2026-12-27): `main` reached
   `9a1166957b35c23dea776cad9b525fff773bba34` (29 commits ahead), then
   `11c2033d1ac856f548b64429a601d7ed9e0a987b` (21 more commits, 50 ahead of the
-  audited baseline). Add-on rules, `look.json` v1 contract, catalog schema and
-  install/remove/update contract were unchanged; unrelated changes included
-  Dock/toast/menu work and an `rf-glass` Windows 10 re-show fix not in our
-  pinned rev. At `11c2033` the Remove/Update code paths were re-read (see §2).
-  See `docs/UPSTREAM_TRACKING.md` for the current verified tracking record.
+  audited baseline), then `fc08c41c8be38840b4b6d126bbd736be5b518769`
+  (2026-12-27T15:08:20Z; 577 commits ahead of `11c2033`, 627 ahead of the
+  pinned `d8a815d`). At `fc08c41`: `docs/addons.md` changed once since
+  `c870ec2b` — commit `52ab3c6c` (2026-12-27T05:35:46Z) adds the optional
+  `locales` map (localized `summary`/`description`/`usage`, missing fields fall
+  back to English); rules 1–7 and entry requirements unchanged; `addons.json`
+  at `fc08c41` had 21 entries, last `obriva`; `crates/rf-glass/src/engine.rs`
+  changed +63/-7 (commits `b9a34a3d`, `4f77a19a`, `ff20b630`: Windows 10/Dock
+  glass internals, no public API change); `rf-gpui` pin unchanged. The
+  `look.json` v1 contract, catalog schema and install/remove/update contract
+  were unchanged; no mandatory adaptation for rustypad 0.1.0.
+- Catalog verification follow-up (same day): upstream `main` advanced to
+  `f93bce69c831abe3babf22aa9fc613f9701aeb69` and then
+  `c34d2e7cd7660bb8c5479c327942f16b53989e3c`. Upstream `addons.json` was
+  unchanged between those two commits (87,291 B, SHA-256
+  `7f206557a68f923ef120d23504b9e3f471639640fa93ce953735426fb2d8c639`,
+  23 entries, last `rusty-rdc`; new since `fc08c41`: `mrpicker`, `rusty-rdc`).
+  The 10 non-catalog files changed at `c34d2e7c` were in `rf-app`
+  (archive_view/folder_view/image_cache/preview), `rf-linux` (devices/platform),
+  `rf-ui` (input/layout & size) and `rf-win` (winkey fakes/service); they were
+  not audited in detail and no full docs/upstream re-audit was repeated after
+  `fc08c41`. See `docs/UPSTREAM_TRACKING.md` for the verified tracking record.
 - Workspace version in `Cargo.toml`: `1.3.5-beta.2`; license MIT, Copyright (c)
   2026 Özer Güzel (gelenmedya).
 - Primary upstream references at that commit:
@@ -65,22 +82,36 @@ claim partnership with or endorsement by the RustyFiles author.
 - Updates: new version is downloaded, SHA-256 checked against the catalog
   manifest, unpacked in a staging folder, `installed.json` switched, and older
   version folders removed on a best-effort basis if not locked by a running
-  process (`addons.rs:926-998`, `addons_page.rs:572-618` at `11c2033`). The
-  Update path does **not** stop or kill a running old generic add-on process
-  (e.g. an open rustypad 0.1.0 window keeps its old folder until closed).
-  rustypad's settings and recovery live outside the add-on folder, so updates
-  preserve them.
+  process (`addons.rs:926-998`, `addons_page.rs:572-618` at `11c2033`; contract
+  unchanged at `fc08c41`). The Update path does **not** stop or kill a running
+  old generic add-on process (`install_blocking` only special-cases
+  `hyperdrive`/`hyperdownload`/`hypersnip`; e.g. an open rustypad 0.1.0 window
+  keeps its old folder until closed). rustypad's settings and recovery live
+  outside the add-on folder, so updates preserve them.
 - Remove: RustyFiles optionally runs the catalog `uninstall` argument (up to
   120 s; only when the field starts with `--`), waits up to ~3 s polling
   `running_in` for processes running from the add-on folder (no close request
-  or `WM_CLOSE` is sent; `addons_page.rs:786-858`), then `folder_procs::end_in`
-  calls `TerminateProcess(handle, 1)` (`folder_procs.rs:43-61`), and
-  `addons::remove` deletes the add-on folder only. It does not delete data
-  elsewhere. rustypad changes nothing outside its own settings/recovery, so
-  **no `uninstall` argument is needed**; because Remove force-terminates a
-  running rustypad with unsaved text, the recovery snapshot in
-  `%LOCALAPPDATA%\rustypad\recovery` (or the isolated config's `recovery`
-  folder) survives and is offered on the next start of rustypad.
+  or `WM_CLOSE` is sent; `addons_page.rs:786-858` at `11c2033`), then
+  `folder_procs::end_in` calls `TerminateProcess(handle, 1)`
+  (`folder_procs.rs:43-61`), and `addons::remove` deletes the add-on folder
+  only. It does not delete data elsewhere. rustypad changes nothing outside its
+  own settings/recovery, so **no `uninstall` argument is needed**; because
+  Remove force-terminates a running rustypad with unsaved text, the recovery
+  snapshot in `%LOCALAPPDATA%\rustypad\recovery` (or the isolated config's
+  `recovery` folder) survives and is offered on the next start of rustypad.
+  The public HTTPS Remove run observed: the window was gone in ~5 s and the UI
+  returned to `Install`; two runtime-locked files (`rustypad.exe`,
+  `THIRD_PARTY_NOTICES.md`) remained in the add-on folder on disk right after
+  Remove because the process was still exiting — an upstream timing nuance,
+  not a data-safety issue (no user documents involved).
+- Other changes at `fc08c41` since `11c2033`: optional `locales` support in
+  `addons.rs`/`addons_page.rs` (rustypad entry does not use it),
+  `remove_start_entries()` cleanup when RustyFiles itself is uninstalled (not
+  rustypad's uninstall), off-UI-thread install/extension/browser-check caching,
+  card state and locale display. Launch contract unchanged: Open starts
+  `<id>.exe --theme <system|light|dark|black> --lang <code>` and sets
+  `RUSTYFILES_LOOK` to the full path of `<add-ons folder>\look.json`; Open
+  passes no file path.
 - Launch contract: Open starts `<id>.exe --theme <system|light|dark|black>
   --lang <code>` and sets `RUSTYFILES_LOOK` to the full path of
   `<add-ons folder>\look.json`. Unknown extra arguments must be accepted
@@ -224,16 +255,57 @@ Settings menu after a local override. rustypad never writes `look.json`.
   workflow rerun after publish rebuilds the ZIP with a new hash and fails
   closed; tags/releases are never deleted. Push to `main` never publishes.
   Four vetted official actions are SHA-pinned (checked 2026-12-27).
+- Public release `v0.1.0` was built and attached by GitHub Actions on the
+  clean-history repo (`thebefast6239/rustypad`, 3 commits; Release run
+  `52125424062`, `build` + `publish` both success, 4 assets by
+  `github-actions[bot]`: `rustypad-0.1.0-x64.zip` 6,528,740 bytes SHA-256
+  `d1d6b8dc28574082d88cecdad8d28852695efd3dbfabc86da5bcf45d143880bd`,
+  `.sha256`, `rustypad-256.png`, `release-metadata.json`).
 - Catalog entry generation (`scripts/prepare-addon-entry.ps1`) requires the
   public release, verifies author/uploader `github-actions[bot]`, asset URLs,
-  CI metadata, downloaded ZIP size and SHA-256, `.sha256` file, ZIP shape and
-  256×256 icon; then writes `dist\addons-entry.json`, `dist\addons.patch` and
+  CI metadata, downloaded ZIP size and SHA-256, `.sha256` file, ZIP shape
+  (exactly the four expected root names, `rustypad.exe` MZ header) and 256×256
+  icon; then writes `dist\addons-entry.json`, `dist\addons.patch` and
   `dist\addons.json.new`. It appends only the rustypad entry and verifies existing
   entries are unchanged when parsed (and the generated patch contains only
-  added lines).
-- Upstream `cargo test -p rf-app --lib addons_page` passed with the template
-  entry (11/11) but must be rerun with the final public-release entry; this
-  remains an owner/public-release step (see `docs/ADDON_SUBMISSION.md`).
+  added lines). The script is Windows PowerShell 5.1 + `core.autocrlf=true`
+  safe (uses `git -c core.autocrlf=false`, relaxes EAP around native git calls
+  and checks `$LASTEXITCODE` explicitly; fix `0635357`) and generates single
+  backslashes in `description`/`usage` paths (`%APPDATA%\rustypad`,
+  `%LOCALAPPDATA%\rustypad`, `%APPDATA%\rustypad\settings.json` parsed values;
+  raw JSON normal `\\` escapes; fix `073a5c4`). Final plain invocation exit 0
+  against the public release produced deterministic artifacts (gitignored, not
+  committed): `dist\addons-entry.json` 2,699 B (SHA-256
+  `f13bddbcd1a7f473571539ddb33a8fff1da22211994b07f89765ae621a183e1f`),
+  `dist\addons.patch` 3,165 B (SHA-256
+  `ac9c4f8ae346d64496a8d245d79a4e0f60683547397e89df5bee605d5c9ac235`; 38 lines,
+  hunk `@@ -789,6 +789,33 @@`, 27 added data lines, 0 removed) and
+  `dist\addons.json.new` 90,073 B (SHA-256
+  `b7f6379a9cfeb92a2e3920497214e9a5a99042f53590fcc8bd0df4a2c70f2b06`; 24
+  entries: 23 upstream unchanged + `rustypad` appended last). Against upstream
+  `addons.json` at `f93bce69` (23 entries, 87,291 B, SHA-256
+  `7f206557a68f923ef120d23504b9e3f471639640fa93ce953735426fb2d8c639`, last
+  `rusty-rdc`; unchanged at `c34d2e7c`) the patch appends rustypad as entry 24
+  after `rusty-rdc`; `git apply --check` + `git apply` in temp clones exit 0 and
+  the result is byte-identical to `dist\addons.json.new` at both commits, old
+  23 entries unchanged. If upstream `main` moves before the PR, rerun the
+  script. The files in `docs/addons-entry.template.json` and
+  `docs/upstream-addons.patch.template` remain only because `addon-check.ps1`
+  requires them; they are historical / illustrative placeholders, not
+  submittable, and the patch template no longer applies to current upstream
+  `main`.
+- Upstream `cargo test -p rf-app --lib addons_page --locked` was rerun with the
+  FINAL regenerated artifacts in temp shallow clones at
+  `f93bce69c831abe3babf22aa9fc613f9701aeb69` and
+  `c34d2e7cd7660bb8c5479c327942f16b53989e3c` (only `addons.json` changed,
+  bytes = `dist\addons.json.new`): exit 0 at both — **13 passed, 0 failed,
+  0 ignored** (2889 filtered out at `f93bce69`, compile 10m45s; 2892 at
+  `c34d2e7c`); supplementary `cargo test -p rf-app --lib who_made_an_addon
+  --locked` 1 passed at both; warnings were pre-existing upstream only. Earlier
+  at `fc08c41` with the previous wording revision: 13/13 (2879 filtered out;
+  historical). These are generic catalog/list/search/logo/locale checks; they
+  do not assert rustypad-specific URL/SHA-256/size (covered by release
+  verification and the prepare script). See `docs/ADDON_SUBMISSION.md`.
 
 ## 8. Isolated local integration test
 
@@ -251,17 +323,45 @@ Settings menu after a local override. rustypad never writes `look.json`.
   `RUSTYPAD_CONFIG_DIR` set. Because RustyFiles starts rustypad as its child,
   spawned rustypad inherits `RUSTYPAD_CONFIG_DIR` too, keeping settings and
   recovery isolated.
-- Limit: this uses a local file path in the manifest instead of a public HTTPS
-  release asset; it verifies the real installer UI, SHA-256/size checks, launch,
-  live look sync, removal and recovery, but does not replace the final public
-  HTTPS/CI provenance test.
+- The default local manifest uses a local file path in the manifest instead of a
+  public HTTPS release asset; it verifies the real installer UI, SHA-256/size
+  checks, launch, live look sync, removal and recovery. With `-SkipPackage
+  -PublicEntry dist\addons-entry.json` the same isolated stand uses the real
+  public HTTPS release URL/SHA-256/size from the entry.
 
 Real isolated verification performed on this machine (details in
-`docs/PROJECT_STATUS.md` and `docs/ADDON_COMPLIANCE.md`): install via real
-RustyFiles add-on store copy, Open with `--theme/--lang` and `RUSTYFILES_LOOK`,
-live theme Light/Dark/Black, accent, text size and material (Solid/HyperGlass)
-changes, Remove ending a running rustypad with unsaved text, recovery restore
-after Remove, and a simulated 0.1.0→0.1.1 local update via manifest refresh.
+`docs/PROJECT_STATUS.md` and `docs/ADDON_COMPLIANCE.md`): local-manifest install
+via real RustyFiles add-on store copy, Open with `--theme/--lang` and
+`RUSTYFILES_LOOK`, live theme Light/Dark/Black, accent, text size and material
+(Solid/HyperGlass) changes, Remove ending a running rustypad with unsaved text,
+recovery restore after Remove, and a simulated 0.1.0→0.1.1 local update via
+manifest refresh. **Public HTTPS verification (2026-12-27):** using
+`scripts\test-addon.ps1 -SkipPackage -PublicEntry dist\addons-entry.json` and
+an isolated copy of installed RustyFiles `1.3.5-nightly.20261225.g71619f2`
+under `dist\test-addon` (main RustyFiles untouched): real Settings → Add-ons
+card (Community · thebefast6239, Experimental, Windows) → Install downloaded
+the ZIP from the public HTTPS release, RustyFiles checked SHA-256 against the
+entry and fetched the logo; installed exactly `rustypad.exe`, `README.md`,
+`LICENSE`, `THIRD_PARTY_NOTICES.md`; `installed.json`
+`{"version":"0.1.0","exe":"rustypad.exe"}`; card showed "Installed 0.1.0",
+4 screenshots loaded, "v0.1.0 MIT 6.5 MB". Open launched the installed exe with
+`--theme system --lang system` and `RUSTYFILES_LOOK`; dark `look.json` (theme
+dark, material mica, accent `#4CC2FF`), English UI; typed
+`Public HTTPS release check: unsaved text ✓` via `WM_CHAR` → title
+`*Untitled - rustypad`, status Modified, recovery snapshot written (UTF-8 ✓
+preserved). Modifying isolated `addons\look.json` dark/mica → light/solid →
+dark/mica switched the running app live within ~1 s each time, preserving the
+unsaved text. Remove while rustypad had unsaved text: RustyFiles waited and
+terminated rustypad (window gone ~5 s), UI returned to `Install`, recovery
+snapshot preserved outside the add-on folder; two runtime-locked files
+(`rustypad.exe`, `THIRD_PARTY_NOTICES.md`) remained in the add-on folder on
+disk right after Remove because the process was exiting (upstream nuance, not
+a data-safety issue). Standalone relaunch with isolated `RUSTYPAD_CONFIG_DIR`
+offered "Unsaved text recovered"; Enter/Restore restored the exact text as a
+new modified untitled document; handoff wrote the new-PID snapshot then removed
+the old source snapshot (single record). A real version-to-version update
+through a second public release was **not** tested (only the earlier local
+same-bytes 0.1.0→0.1.1 manifest simulation).
 
 Additional local scripts (do not replace public HTTPS verification):
 

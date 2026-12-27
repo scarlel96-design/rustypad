@@ -9,18 +9,26 @@ the public repository.
 
 - **Stage A — Local Add-on Ready**: local implementation, tests, isolated stand
   checks, local package (`origin: local-build`), documentation. rustypad 0.1.0
-  is here.
+  passed this stage.
 - **Stage B — Release Ready**: public GitHub repository exists, public CI has
   passed, and the official package was built by `.github/workflows/release.yml`
   from a `vX.Y.Z` tag and attached to that tag's GitHub Release by
-  `github-actions[bot]` with real SHA-256/size metadata. **In progress:** first
-  public CI and release `build` passed on pre-clean history; the `publish`
-  draft-URL check was fixed locally; clean-history repo rerun and published
-  assets pending owner.
-- **Stage C — Submission Ready**: install/Open/live look/Remove/Update verified
-  from the public HTTPS release, final catalog entry/patch generated from real
-  CI metadata, upstream `cargo test -p rf-app --lib addons_page --locked` passes
-  with the final entry, PR ready and submitted by the owner. Blocked on Stage B.
+  `github-actions[bot]` with real SHA-256/size metadata. **Done for 0.1.0
+  (2026-12-27):** clean-history public repo `thebefast6239/rustypad`
+  (`main` = tag `v0.1.0` = `31ceda6`), CI run `52125419364` success, Release
+  run `52125424062` both jobs success, release `v0.1.0` published with 4 assets
+  (ZIP 6,528,740 bytes, SHA-256
+  `d1d6b8dc28574082d88cecdad8d28852695efd3dbfabc86da5bcf45d143880bd`).
+- **Stage C — Submission Ready**: install/Open/live look/Remove verified from
+  the public HTTPS release (version-to-version Update from a second public
+  release is still untested; only a local same-bytes simulation exists), final
+  catalog entry/patch generated from real CI metadata, upstream `cargo test -p
+  rf-app --lib addons_page --locked` passes with the final entry (13 passed at
+  `f93bce69` and `c34d2e7c`; earlier 13/13 at `fc08c41`), PR ready and upstream
+  `main` still moving. **Ready for owner:** the PR has **not been submitted
+  yet**; the owner re-fetches upstream `main`, reruns the prepare script if
+  `addons.json` moved, and submits via the GitHub web UI (see
+  `docs/ADDON_SUBMISSION.md`); listing requires maintainer acceptance.
 
 Local builds and local simulations never count as official CI provenance.
 
@@ -298,25 +306,44 @@ artifact and becomes the release body.
 
 ### Verification status
 
-As of 2026-12-27 the workflows were exercised on GitHub for the first time on
-tag `v0.1.0` (pre-clean history): **CI succeeded** and the `release.yml`
-**`build` job succeeded** (all checks, package, 5-file bundle artifact).
-The `publish` job downloaded and verified the bundle, then failed in the
-publish step because draft-asset verification required the final public tag
-download URLs; draft assets use draft/untagged URLs. The check was fixed so
-public download URLs are verified only after publishing (drafts still verify
-names, uploader, size and digest/download-hash), and the publish step now emits
-a visible `::error title=Release publish failed::...` annotation with the exact
-message. The local mocked-`gh` scenarios were written before this change;
-YAML/AST parsing and the PowerShell error trap were re-checked locally after
-the fix. The old run used history that contained owner-only guides; the owner
-must recreate the public repository from clean `main`, push clean `main` and
-`v0.1.0`, and confirm both jobs and the four assets. That fresh run is the
-authoritative Stage B verification; these local checks do not replace it.
-The real-process recovery check (`test-recovery-e2e.bat`) passed locally on
-2026-12-27 (see its section below).
+Verified live on the clean-history public repository on 2026-12-27 (only refs
+`main` + `v0.1.0`; 3 commits; no owner guides anywhere in history):
 
-## Preparing the catalog entry (after release)
+- **CI run `52125419364`** (push `main`, `31ceda6`): **success**
+  (14:49:36–15:15:27Z, job "Format, lint, test, build, audit (Windows x64)"),
+  <https://github.com/thebefast6239/rustypad/actions/runs/52125419364>.
+- **Release run `52125424062`** (tag `v0.1.0`, `31ceda6`): **success**.
+  `build` job "Test, package and create release bundle (read-only)"
+  (14:49:40–15:06:09Z) success; `publish` job "Publish verified release bundle
+  (contents: write only)" (15:06:11–15:06:23Z) success —
+  <https://github.com/thebefast6239/rustypad/actions/runs/52125424062>.
+- **Release `v0.1.0`** (id `499676540`):
+  <https://github.com/thebefast6239/rustypad/releases/tag/v0.1.0> — published
+  2026-12-27T15:06:22Z, draft false, prerelease false, author
+  `github-actions[bot]`, target `main`, exactly 4 assets all uploaded by
+  `github-actions[bot]`:
+  - `rustypad-0.1.0-x64.zip` — 6,528,740 bytes, SHA-256
+    `d1d6b8dc28574082d88cecdad8d28852695efd3dbfabc86da5bcf45d143880bd`
+  - `rustypad-0.1.0-x64.zip.sha256` — 89 bytes, digest
+    `sha256:ea2c36442ff9f72de3b78fff52623143299021a3ac83ea0b35a8a71e15ed7dc5`
+  - `rustypad-256.png` — 6,969 bytes, digest
+    `sha256:592ba3a772047816f588a735c3393d3710d2aa083f33456eac89ea5693a0b7a2`
+  - `release-metadata.json` — 626 bytes, digest
+    `sha256:21c04b0ab8b97820a9a8575441b080d7d55ea464e1a73d2b3cbbb4e07d0340f5`
+
+The `publish` draft-URL check bug found on the earlier pre-clean run was fixed
+in `3d5cb91` and **confirmed live** on this clean-history run: the draft is
+verified without public tag URLs, public download URLs are verified only after
+publishing, and the four assets were re-verified as `github-actions[bot]`.
+Old pre-clean runs (`52118822362`/`52118855807`) are historical only, not
+provenance. Local mocked-`gh` scenarios, YAML/AST checks and the temp-dir
+bundle run remain valid local evidence, not a replacement for this run. The
+real-process recovery check (`test-recovery-e2e.bat`) passed 8/8 locally on
+2026-12-27 (see its section below). Post-release commits after `31ceda6`
+(script fixes `0635357`, `073a5c4` and docs) are on `main` but are **not** in
+the published 0.1.0 archive.
+
+## Preparing the catalog entry (from the public release)
 
 Run:
 
@@ -324,9 +351,13 @@ Run:
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\prepare-addon-entry.ps1
 ```
 
-The script resolves the repository from `-Repository owner/repo` or
-`git remote get-url origin`, computes the tag from `Cargo.toml`, queries the
-public GitHub Releases API, and verifies:
+The script (fixed in `0635357`, CRLF-safe for Windows PowerShell 5.1 +
+`core.autocrlf=true`: passes `git -c core.autocrlf=false`, temporarily relaxes
+EAP around native git calls and checks `$LASTEXITCODE` explicitly; remote
+`git remote get-url` hardened too; and in `073a5c4`, single backslashes in the
+generated `description`/`usage` paths) resolves the repository from
+`-Repository owner/repo` or `git remote get-url origin`, computes the tag from
+`Cargo.toml`, queries the public GitHub Releases API, and verifies:
 
 - release is published (not draft/prerelease), `tag_name == vX.Y.Z`, author
   login `github-actions[bot]`;
@@ -336,8 +367,10 @@ public GitHub Releases API, and verifies:
 - `release-metadata.json` has `origin: github-actions`, matching repository, tag,
   version, package_file, 40-hex commit, run_url and 64-hex sha256, size > 0;
 - downloaded ZIP size equals metadata size and GitHub asset size; computed
-  SHA-256 equals metadata and `.sha256` asset; ZIP has `rustypad.exe` at root and
-  no nested paths; `rustypad-256.png` is 256×256;
+  SHA-256 equals metadata and `.sha256` asset; the ZIP contains **exactly the
+  four expected root names** (`LICENSE`, `README.md`, `THIRD_PARTY_NOTICES.md`,
+  `rustypad.exe`) — no nested, extra, missing or personal files — and
+  `rustypad.exe` starts with the MZ signature; `rustypad-256.png` is 256×256;
 - `addons-entry.json` is generated with those verified values, source repository,
   owner as author, English summary/description/usage, release icon URL and raw
   tag screenshot URLs;
@@ -348,11 +381,44 @@ public GitHub Releases API, and verifies:
 If any check fails, the script exits with an error and writes no catalog entry;
 never substitute local built hashes or fake URLs.
 
+**Real result for `v0.1.0` (2026-12-27, final regenerated artifacts with fixes
+`0635357` + `073a5c4`):** plain invocation exit 0 against
+<https://github.com/thebefast6239/rustypad/releases/tag/v0.1.0>, generating
+deterministic local/gitignored artifacts (not committed):
+`dist\addons-entry.json` 2,699 B (SHA-256
+`f13bddbcd1a7f473571539ddb33a8fff1da22211994b07f89765ae621a183e1f`; parsed
+`description`/`usage` use single backslashes `%APPDATA%\rustypad`,
+`%LOCALAPPDATA%\rustypad`, `%APPDATA%\rustypad\settings.json`; raw JSON normal
+`\\` escapes), `dist\addons.patch` 3,165 B (SHA-256
+`ac9c4f8ae346d64496a8d245d79a4e0f60683547397e89df5bee605d5c9ac235`; 38 lines,
+hunk `@@ -789,6 +789,33 @@`, 27 added data lines, 0 removed) and
+`dist\addons.json.new` 90,073 B (SHA-256
+`b7f6379a9cfeb92a2e3920497214e9a5a99042f53590fcc8bd0df4a2c70f2b06`; 24 entries:
+23 upstream unchanged + `rustypad` appended last). Upstream `main` advanced
+during catalog verification: `addons.json` at `f93bce69` (unchanged at
+`c34d2e7c`) is 87,291 B, SHA-256
+`7f206557a68f923ef120d23504b9e3f471639640fa93ce953735426fb2d8c639`, 23
+entries, last `rusty-rdc` (new since the `fc08c41` audit: `mrpicker`,
+`rusty-rdc`); the patch appends `rustypad` after `rusty-rdc`; `git apply
+--check` + `git apply` in temp clones exit 0 at both commits and produce a file
+byte-identical to `dist\addons.json.new`, with all old 23 entries unchanged. If
+upstream `main` moves before the PR, rerun this script and use the fresh patch.
+The files in `docs/addons-entry.template.json` /
+`docs/upstream-addons.patch.template` are kept only because `addon-check.ps1`
+requires them; they are historical placeholders, not submittable (see
+"Templates and files" below).
+`addon-check.bat`'s Stage B/C section additionally expects
+`dist\release-metadata.json` (the public release's metadata) and a
+`dist\rustypad-0.1.0-x64.zip`/`.sha256` matching the CI hash/size; copying the
+public release assets into gitignored `dist\` makes that optional local report
+show PASS (the local-build ZIP differs and remains local only).
+
 ## Testing the public release
 
-- Local isolated stand (no public release): `test-addon.bat` copies the
-  installed RustyFiles into `dist\test-addon`, creates isolated configs, writes
-  a local manifest pointing at the local ZIP, and launches with
+- Local isolated stand (local manifest, not the public release):
+  `test-addon.bat` copies the installed RustyFiles into `dist\test-addon`,
+  creates isolated configs, writes a local manifest pointing at the local ZIP,
+  and launches with
   `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_ADDONS_MANIFEST`,
   `RUSTYFILES_MULTI_INSTANCE=1`, `RUSTYPAD_CONFIG_DIR`.
 - Owner-guided lifecycle check (Remove and local Update simulation):
@@ -365,9 +431,53 @@ never substitute local built hashes or fake URLs.
 - Public HTTPS release: after `dist\addons-entry.json` exists run
   `scripts\test-addon.ps1 -SkipPackage -PublicEntry dist\addons-entry.json`.
   That uses the real release URL/SHA-256/size in the isolated test copy.
+  **Verified 2026-12-27** against the published `v0.1.0` release (isolated copy
+  of installed RustyFiles `1.3.5-nightly.20261225.g71619f2` under
+  `dist\test-addon`, isolated configs, main RustyFiles untouched; ignored
+  evidence `.agent/reports/addon-public-https-verification.md`):
+  - Install via real Settings → Add-ons card (Community · thebefast6239,
+    Experimental, Windows): RustyFiles downloaded the ZIP from the public HTTPS
+    release, checked SHA-256 against the entry and fetched the logo; installed
+    exactly `rustypad.exe`, `README.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md`;
+    `installed.json` `{"version":"0.1.0","exe":"rustypad.exe"}`; card showed
+    "Installed 0.1.0", 4 screenshots loaded, "v0.1.0 MIT 6.5 MB".
+  - Open: launched with `--theme system --lang system` and `RUSTYFILES_LOOK`;
+    dark look.json (theme dark, material mica, accent `#4CC2FF`), English UI;
+    typed `Public HTTPS release check: unsaved text ✓` via WM_CHAR → title
+    `*Untitled - rustypad`, status Modified, recovery snapshot written (UTF-8 ✓
+    preserved).
+  - Live look: isolated `addons\look.json` changed dark/mica → light/solid →
+    dark/mica; running rustypad switched live within ~1 s each time, preserving
+    unsaved text.
+  - Remove while rustypad had unsaved text: RustyFiles waited/terminated
+    rustypad (window gone ~5 s), UI returned to `Install`, recovery snapshot
+    preserved outside the add-on folder. Upstream nuance observed: two
+    runtime-locked files (`rustypad.exe`, `THIRD_PARTY_NOTICES.md`) remained in
+    the add-on folder on disk after remove because the process was exiting; not
+    a data-safety issue.
+  - Standalone relaunch with isolated `RUSTYPAD_CONFIG_DIR`: "Unsaved text
+    recovered" dialog; Enter/Restore restored the exact text as a new modified
+    untitled document; handoff wrote the new-PID snapshot then removed the old
+    source snapshot (single record).
+  - **Not tested:** a real version-to-version update through a second public
+    release (only the earlier local same-bytes 0.1.0→0.1.1 manifest simulation);
+    the full interactive `test-addon-lifecycle.bat` remains owner-manual.
 - Catalog test: in a separate clone of RustyFiles with the final entry applied
   to `addons.json`, run `cargo test -p rf-app --lib addons_page`. Result must be
-  recorded in `docs/ADDON_SUBMISSION.md` before opening the PR.
+  recorded in `docs/ADDON_SUBMISSION.md` before opening the PR. **Verified
+  2026-12-27 with the FINAL regenerated artifacts** at upstream
+  `f93bce69c831abe3babf22aa9fc613f9701aeb69` and
+  `c34d2e7cd7660bb8c5479c327942f16b53989e3c` (temp shallow clones,
+  `dist\addons.patch` applied: only `addons.json` changed, bytes =
+  `dist\addons.json.new`; 23 existing entries unchanged, 24 total): `cargo test
+  -p rf-app --lib addons_page --locked` exit 0 at both — **13 passed, 0 failed,
+  0 ignored** (2889 filtered out at `f93bce69`, compile 10m45s; 2892 at
+  `c34d2e7c`); supplementary `cargo test -p rf-app --lib who_made_an_addon
+  --locked` 1 passed at both; warnings were pre-existing upstream only; temp
+  clones deleted. Earlier at `fc08c41` with the previous wording revision:
+  13/13 (2879 filtered out; historical). These tests are generic catalog/list/
+  search/logo/locale checks and do not assert rustypad-specific URL/SHA-256/
+  size. Upstream `main` is still moving — re-check before the PR.
 
 ## Local lifecycle check (`test-addon-lifecycle.bat`)
 
@@ -455,9 +565,11 @@ Phases:
 
 The `0.1.1` update is the same bytes as the local `0.1.0` package under a
 newer version label; it tests RustyFiles' update mechanism and rustypad's data
-preservation locally, not a real release-to-release upgrade. The real public
-HTTPS install/update/remove check (Stage C) and real version-to-version update
-remain required after the official release.
+preservation locally, not a real release-to-release upgrade. The public HTTPS
+install/Open/live look/Remove + recovery check was verified on 2026-12-27 (see
+"Testing the public release" above); a real version-to-version update through a
+second public release is still untested, and this full interactive owner-click
+flow has not been run end to end yet.
 
 ## Local real-process recovery check (`test-recovery-e2e.bat`)
 
@@ -518,10 +630,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-recovery-e2e.ps
 
 ## Templates and files
 
-- `docs/addons-entry.template.json` — clearly marked placeholder entry; not for
-  direct submission (contains `<GITHUB_USERNAME>`, `<SHA256...>`, size 0).
-- `docs/upstream-addons.patch.template` — minimal patch inserting the template at
-  the end of upstream `addons.json`; applies cleanly at the audited upstream
-  commit with `git apply --check`, placeholders must be replaced via the script.
+- `docs/addons-entry.template.json` — historical/illustrative placeholder entry
+  (contains `<GITHUB_USERNAME>`, `<SHA256...>`, size 0); not submittable. Kept
+  only because `addon-check.ps1` requires the file to exist.
+- `docs/upstream-addons.patch.template` — historical/illustrative minimal patch
+  inserting the template at the end of upstream `addons.json`; it applied to an
+  older upstream state and **no longer applies cleanly to current upstream
+  `main`**; not submittable.
+- Real deliverables are generated by `scripts/prepare-addon-entry.ps1` into
+  gitignored `dist\`: `dist\addons-entry.json`, `dist\addons.patch`,
+  `dist\addons.json.new` (from the public release; local artifacts, not
+  committed). See `docs/ADDON_SUBMISSION.md`.
 - `dist/` is ignored by Git and must never be committed or uploaded manually as
   the official package.

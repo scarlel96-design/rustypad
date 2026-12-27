@@ -2,7 +2,7 @@
 
 rustypad grows in small, stable steps. Each milestone ships only after the
 previous one is tested and stable. No dates are promised. Editor extras are
-frozen while add-on readiness for RustyFiles is completed.
+frozen until the 0.1.0 add-on is accepted and listed in RustyFiles.
 
 ## 0.1.0 — Foundation + Add-on Ready (current)
 
@@ -32,10 +32,20 @@ Add-on Ready (this stage):
   release workflow (pinned `cargo-audit` 0.23.0, vetted SHA-pinned actions,
   idempotent fail-closed publish), readiness checker, isolated RustyFiles test
   stand, owner-guided lifecycle simulation script, automated real-process
-  recovery E2E script, entry/patch templates, full docs.
-- Awaiting: owner visual review, public GitHub repository/CI/tag release,
-  final registry entry/patch from public release, real public-release install
-  check, upstream catalog test with final entry, PR submission and acceptance.
+  recovery E2E script, catalog entry/patch generation script (old template files
+  kept only as historical placeholders), full docs.
+- Public release `v0.1.0` built and published by GitHub Actions from the
+  clean-history public repository (2026-12-27); final catalog entry/patch
+  generated from it (script fixes `0635357` + `073a5c4`); public HTTPS
+  install/Open/live look/Remove + recovery verified in an isolated RustyFiles
+  copy; upstream catalog tests passed with the final entry (13/13 at
+  `f93bce69` and `c34d2e7c`; earlier 13/13 at `fc08c41`); upstream `main` is
+  still moving.
+- Awaiting: owner re-fetch of upstream `main` (rerun
+  `prepare-addon-entry.ps1` if `addons.json` moved) and PR submission to
+  `gelenmedya/rustyfiles`, maintainer acceptance, and optional owner manual
+  checks (DPI 125/150%, Cyrillic/IME, full interactive lifecycle script, full
+  appearance-control click-through).
 
 ## After add-on acceptance — 0.2.0 Everyday comfort
 

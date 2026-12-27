@@ -25,10 +25,15 @@ window lifetimes, or when verifying Mica/Mica Alt/Acrylic/Solid/HyperGlass.
   documented change matches RustyFiles' `rf-gpui` fork. Apache-2.0 license kept
   in `vendor/gpui_renderer_d3d11/LICENSE-APACHE`; see `THIRD_PARTY_NOTICES.md`.
   Revisit only when upstream GPUI no longer needs it.
-- Upstream note (checked 2026-12-27): RustyFiles `main` added a `rf-glass`
-  Windows 10 capture re-exclusion fix (`02f75c00`) not in our pinned rev;
-  rustypad targets Windows 11 and falls back on failure. Do not update the pin
-  automatically; treat as a separate dependency task.
+- Upstream note (fresh audit 2026-12-27 ~15:40 UTC, `main` = `fc08c41`; catalog
+  follow-up same day saw `main` at `f93bce69` then `c34d2e7c`, no full re-audit
+  after `fc08c41`):
+  `crates/rf-glass/src/engine.rs` changed +63/-7 since `11c2033` (commits
+  `b9a34a3d`, `4f77a19a`, `ff20b630`: Windows 10/Dock glass internals; earlier
+  `02f75c00` Windows 10 capture re-exclusion fix — no public API change, not
+  in our pinned rev; rustypad targets Windows 11 and falls back on failure.
+  Keep the pin `d8a815d`; do not update automatically; treat as a separate
+  dependency task with material tests.
 
 ## Verified rf-glass API used by rustypad (`src/materials.rs`)
 

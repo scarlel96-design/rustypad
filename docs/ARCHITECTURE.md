@@ -336,24 +336,31 @@ Unchanged from the MVP foundation:
   JSON report (full interactive flow needs owner clicks).
 - CI/release verification: `cargo fmt`, check, clippy, tests, release build,
   pinned `cargo-audit` 0.23.0 in `.github/workflows/ci.yml`; `release.yml`
-  (build + publish jobs) is YAML/AST/mock-tested locally only — real GitHub
-  Actions run is pending the owner's public tag (Stage B).
+  (build + publish jobs) YAML/AST/mock-tested locally and then verified live on
+  the clean-history public repo `thebefast6239/rustypad` (2026-12-27): CI run
+  `52125419364` success, Release run `52125424062` both jobs success, release
+  `v0.1.0` published with 4 assets by `github-actions[bot]`; final catalog
+  entry/patch generated (script fixes `0635357` + `073a5c4`) and upstream
+  `addons_page` tests passed 13/13 at `f93bce69` and `c34d2e7c` (earlier 13/13
+  at `fc08c41`); public HTTPS install/Open/live look/Remove + recovery verified
+  in an isolated RustyFiles copy.
 - Verification performed by the agent with real windows: visual captures of
   light/dark/Black/Russian/scaling/menus/dialogs; live look changes with text
   preserved; real materials (Mica, Mica Alt, Acrylic, HyperGlass) and fallback
   transitions; real isolated RustyFiles install/open/theme/accent/text
-  size/material live sync/remove/update simulation; forced-remove recovery.
-  The new recovery status-bar warnings and inline dialog error visuals, the
-  interactive lifecycle flow and the real-process E2E script are recorded
-  separately in `docs/PROJECT_STATUS.md`.
+  size/material live sync/remove/update simulation; forced-remove recovery; and
+  the public HTTPS run (see above). The recovery status-bar warnings and inline
+  dialog error visuals, the interactive lifecycle flow and the real-process E2E
+  script are recorded separately in `docs/PROJECT_STATUS.md`.
 - Not covered automatically: headless GPUI UI tests, physical keyboard/clipboard
-  automation, DPI 125/150% manual display checks, real public GitHub Actions
-  release, public catalog checks.
+  automation, DPI 125/150% manual display checks, version-to-version update via
+  a second public release, full interactive lifecycle flow, forced GPU
+  failure/old-Windows runtime fallback, ARM64.
 
 ## Known limits (0.1.0)
 
 - Single window/document; no tabs, find/replace, line numbers, or recent files
-  (frozen until add-on readiness is complete).
+  (frozen until the 0.1.0 add-on is accepted and listed in RustyFiles).
 - UTF-8 only; 16 MiB read cap; whole document in memory. Saves are not capped
   at 16 MiB (refusing Save could block saving an open document and risk loss;
   a streaming/raised-limit feature is separate).
@@ -379,11 +386,20 @@ Unchanged from the MVP foundation:
   stale copy offered later (warning shown); a restore handoff write failure
   blocks restore until fixed (source kept); a startup cleanup failure warning
   lasts until the next start.
-- No code signing; no public release yet.
+- No code signing; unsigned binaries. Public release `v0.1.0` exists (built and
+  attached by GitHub Actions from tag `v0.1.0` = `31ceda6`; post-tag commits on
+  `main` are not in the release archive); the catalog PR is prepared but not yet
+  submitted, and listing requires maintainer acceptance.
 - ARM64 not built/verified; only x64 packaged.
 - HyperGlass stays `Starting` while the window is hidden, minimised, or fully
   covered (rf-glass design); it starts once visible and falls back if it fails.
-- Upstream `rf-app` catalog test passed with the template entry only (11/11);
-  it must be rerun with the final public-release entry (no public repo/tag yet).
+- Upstream `rf-app` catalog tests passed with the final regenerated
+  public-release entry at `f93bce69` and `c34d2e7c` (13/13 each,
+  `who_made_an_addon` 1/1 each; earlier 13/13 at `fc08c41`); upstream `main`
+  was still moving during verification. The tests are generic catalog/list/
+  search/logo/locale checks and do not assert rustypad-specific URL/SHA-256/
+  size (those come from release verification and `prepare-addon-entry.ps1`).
+- Real version-to-version update through a second public release is untested
+  (only a local same-bytes 0.1.0→0.1.1 manifest simulation exists).
 - The RustyFiles contract has no generic add-on "open this selected file" API;
   Settings → File types can pass a path, but stores versioned absolute paths.

@@ -119,8 +119,79 @@ and this project follows [Semantic Versioning](https://semver.org/).
   draft-asset verification no longer requires the final public tag download URLs
   (draft assets use draft/untagged URLs); public URLs are verified only after
   publishing. The publish step now emits `::error title=Release publish
-  failed::...` with the exact error message. (First run: CI and release `build`
-  job passed; clean-history rerun pending owner.)
+  failed::...` with the exact error message. Confirmed live on the clean-history
+  runs: CI `52125419364` success and Release `52125424062` (tag `v0.1.0`) both
+  `build` and `publish` jobs success, publishing release `v0.1.0` with 4 assets
+  uploaded by `github-actions[bot]` (ZIP 6,528,740 bytes, SHA-256
+  `d1d6b8dc28574082d88cecdad8d28852695efd3dbfabc86da5bcf45d143880bd`).
+- Fixed `scripts/prepare-addon-entry.ps1` for Windows PowerShell 5.1 with Git
+  `core.autocrlf=true` (EAP=Stop previously turned Git's stderr CRLF warning
+  into a terminating NativeCommandError): now passes
+  `git -c core.autocrlf=false`, relaxes EAP around native git calls and checks
+  `$LASTEXITCODE` explicitly (remote `git remote get-url` hardened too); ZIP
+  verification now requires exactly the four expected root names (`LICENSE`,
+  `README.md`, `THIRD_PARTY_NOTICES.md`, `rustypad.exe`) and the `rustypad.exe`
+  MZ signature (`0635357`).
+- Fixed cosmetic escaping in the generated catalog entry's `description`/
+  `usage` paths: single backslashes `%APPDATA%\rustypad`,
+  `%LOCALAPPDATA%\rustypad`, `%APPDATA%\rustypad\settings.json` in parsed
+  values (raw JSON normal `\\` escapes) instead of doubled backslashes
+  (`073a5c4`).
+- Final catalog entry/patch regenerated from the public `v0.1.0` release by the
+  fixed script (plain invocation exit 0, deterministic artifacts in gitignored
+  `dist\`, not committed): `dist\addons-entry.json` (2,699 B, SHA-256
+  `f13bddbcd1a7f473571539ddb33a8fff1da22211994b07f89765ae621a183e1f`; pins ZIP
+  URL, SHA-256 `d1d6...0bd`, size 6,528,740), `dist\addons.patch` (3,165 B,
+  SHA-256 `ac9c4f8ae346d64496a8d245d79a4e0f60683547397e89df5bee605d5c9ac235`;
+  38 lines, hunk `@@ -789,6 +789,33 @@`, 27 added data lines, 0 removed;
+  appends `rustypad` after `rusty-rdc`) and `dist\addons.json.new` (90,073 B,
+  SHA-256 `b7f6379a9cfeb92a2e3920497214e9a5a99042f53590fcc8bd0df4a2c70f2b06`;
+  24 entries: 23 upstream unchanged + `rustypad`; applies cleanly and
+  byte-identical at upstream `f93bce69` and `c34d2e7c`, where upstream
+  `addons.json` is 23 entries / 87,291 B / SHA-256
+  `7f206557a68f923ef120d23504b9e3f471639640fa93ce953735426fb2d8c639`).
+  `docs/addons-entry.template.json` and
+  `docs/upstream-addons.patch.template` remain only as historical placeholders
+  (kept because `addon-check.ps1` requires the files; not submittable).
+
+### Verified — Public 0.1.0 release, catalog and upstream checks
+
+- Clean-history public repository `thebefast6239/rustypad` (`main` = 3 commits,
+  `31ceda6` at release, tag `v0.1.0`): fresh-clone/API audit shows only refs
+  `main` + `v0.1.0`, 132 paths, no owner guides or private/tooling files in
+  history. CI run `52125419364` and Release run `52125424062` both succeeded;
+  release `v0.1.0` published 2026-12-27T15:06:22Z by `github-actions[bot]` with
+  4 assets (ZIP, `.sha256`, `rustypad-256.png`, `release-metadata.json`); ZIP
+  contains exactly the 4 expected root files (installed exe SHA-256
+  `912e37ac...f6b59`).
+- Public HTTPS verification in an isolated copy of installed RustyFiles
+  `1.3.5-nightly.20261225.g71619f2`: install from the add-on card with SHA-256
+  check, Open, live look dark/mica → light/solid → dark/mica preserving unsaved
+  text, Remove with unsaved text (window gone ~5 s, recovery snapshot
+  preserved), standalone Restore restoring exact text via handoff. Update
+  remains partial: no second public release tested (local same-bytes
+  0.1.0→0.1.1 simulation only).
+- Upstream catalog tests with the FINAL regenerated entry in temp shallow
+  clones of `gelenmedya/rustyfiles`: at
+  `f93bce69c831abe3babf22aa9fc613f9701aeb69` and
+  `c34d2e7cd7660bb8c5479c327942f16b53989e3c`, `cargo test -p rf-app --lib
+  addons_page --locked` **13 passed, 0 failed, 0 ignored** at both (2889
+  filtered out at `f93bce69`, compile 10m45s; 2892 at `c34d2e7c`);
+  `who_made_an_addon` 1 passed at both; only pre-existing upstream warnings.
+  Earlier at `fc08c41` with the previous wording revision: 13/13 (2879
+  filtered out; historical).
+- Fresh upstream audit at `fc08c41c8be38840b4b6d126bbd736be5b518769`
+  (2026-12-27 ~15:40 UTC; 21 entries, last `obriva`): `docs/addons.md` gained
+  an optional `locales` map (unused by the English 0.1.0 entry), contract
+  unchanged, no mandatory adaptation; `rf-glass` pin kept at `d8a815d`. Upstream
+  `main` advanced later the same day to `f93bce69`, then `c34d2e7c` (10 changed
+  non-catalog `rf-*` files; `addons.json` unchanged between them, 23 entries,
+  last `rusty-rdc`); no full re-audit after `fc08c41`. Controls at `073a5c4`:
+  fmt/clippy/tests (115 passed) exit 0, script PS 5.1 + pwsh 7.7.1 AST parse OK
+  (18,472 B, UTF-8 BOM, 311 CRLF), `git diff --check` clean; reviewer delta
+  review APPROVE.
+- Post-release commits after tag `v0.1.0` (`0635357`, `073a5c4` and docs) are
+  on `main` and are **not** in the published 0.1.0 archive.
 
 ### Changed — Public repository hygiene
 
@@ -133,12 +204,14 @@ and this project follows [Semantic Versioning](https://semver.org/).
   (never pushed).
 
 Editor extras (tabs, find/replace, line numbers) remain intentionally frozen
-until the 0.1.0 add-on is published and verified in RustyFiles.
+until the 0.1.0 add-on is accepted/listed in RustyFiles' catalog.
 
 ## [0.1.0] - 2026-12-27
 
-First add-on-ready release. Not yet accepted into RustyFiles' official catalog;
-local package prepared and awaiting public GitHub Actions release.
+First add-on-ready release, published as `v0.1.0` by GitHub Actions from the
+clean-history public repository on 2026-12-27 (the catalog entry was generated
+and verified later the same day; see Unreleased). Not yet accepted into
+RustyFiles' official catalog.
 
 ### Added — RustyFiles add-on integration
 
@@ -223,7 +296,12 @@ local package prepared and awaiting public GitHub Actions release.
   text (process ended, add-on folder deleted, settings/recovery preserved),
   recovery restore on standalone relaunch, simulated 0.1.0→0.1.1 local manifest
   update keeping user data.
-- Not yet verified: public GitHub repo/CI/tag release, official CI-built
-  package/checksum metadata, final HTTPS catalog install, public release update,
-  upstream `rf-app` addons_page test with final entry, DPI 125%/150% manual
-  display check, physical Cyrillic keyboard input, ARM64 build.
+- Not yet verified at the local 0.1.0 cut: public GitHub repo/CI/tag release,
+  official CI-built package/checksum metadata, final HTTPS catalog install,
+  public release update, upstream `rf-app` addons_page test with final entry,
+  DPI 125%/150% manual display check, physical Cyrillic keyboard input, ARM64
+  build. (The public release, CI-built package, public HTTPS install/remove and
+  catalog test with the final entry were verified after publication on
+  2026-12-27 — see Unreleased; public release update, DPI 125/150, physical
+  Cyrillic/IME, forced GPU/old-Windows fallback, full interactive lifecycle
+  script and ARM64 remain unverified.)
