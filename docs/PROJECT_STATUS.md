@@ -103,8 +103,8 @@ official catalog and no public release yet.
   `rustypad.exe`, README, LICENSE, THIRD_PARTY_NOTICES), `.sha256`,
   `rustypad-256.png`, local `package-manifest.json`; verifies ZIP entries, MZ
   header, icon 256×256, hash/size. Latest local build (rebuilt after the final
-  code and shipped-documentation edits on 2026-12-27): **6,528,549 bytes**, SHA-256
-  `5456b6fdc51dae09817a547410517025288b10617cb8de28982df735783b593c`
+  code and shipped-documentation edits on 2026-12-27): **6,528,611 bytes**, SHA-256
+  `f325a8b788013e50d5638515f44e7751c063f41558542307d480cb312b32e22e`
   (local only — **never** for catalog).
 - `.github/workflows/release.yml` (rewritten; the previous file was invalid
   YAML — a here-string terminator at column 0 inside a `run: |` block, PyYAML
@@ -158,8 +158,10 @@ official catalog and no public release yet.
   - Reruns: full "Re-run all jobs" after a release is published rebuilds the
     ZIP with new timestamps/hash and fails closed without mutating; a
     publish-only rerun with the original artifact is a no-op; tags and
-    published releases are never deleted. **Not yet run on real GitHub
-    Actions** (Stage B pending owner).
+    published releases are never deleted. First real GitHub Actions run on
+    2026-12-27: CI passed; `release.yml` `build` passed; `publish` failed at the
+    draft-asset public-URL check (fixed locally; see "First public GitHub
+    Actions run" below). Clean-history rerun pending owner.
 - `.github/workflows/ci.yml`: checkout with `persist-credentials: false`;
   pinned `cargo-audit` 0.23.0 install/verify + cache suffix `audit-0.23.0`;
   still `contents: read`, main/PR only, never publishes.
@@ -281,7 +283,7 @@ Run by the orchestrator after all code, CI, script and documentation changes on
 | `cargo build --release --locked` | pass |
 | `cargo audit` (cargo-audit 0.23.0) | exit 0 — 0 vulnerabilities; 2 allowed warnings for unmaintained transitive crates `paste 1.0.15` (RUSTSEC-2024-0436) and `ttf-parser 0.25.1` (RUSTSEC-2026-0192), no fixed versions |
 | `check.bat` (`RUSTYPAD_NO_PAUSE=1`) | exit 0 — all seven checks above passed, including the pinned cargo-audit 0.23.0 version gate |
-| `package.bat` (final rebuild after docs, `RUSTYPAD_NO_PAUSE=1`) | exit 0 — `dist\rustypad-0.1.0-x64.zip`, **6,528,549 bytes**, SHA-256 `5456b6fdc51dae09817a547410517025288b10617cb8de28982df735783b593c` (local only; never for catalog) |
+| `package.bat` (final rebuild after docs, `RUSTYPAD_NO_PAUSE=1`) | exit 0 — `dist\rustypad-0.1.0-x64.zip`, **6,528,611 bytes**, SHA-256 `f325a8b788013e50d5638515f44e7751c063f41558542307d480cb312b32e22e` (local only; never for catalog) |
 | `addon-check.bat` | exit 0 — Stage A PASS; Stages B/C expected pending |
 | `test-addon.bat -SkipPackage` | exit 0 — isolated stand prepared from the final ZIP; copied RustyFiles launched under `dist\test-addon` and was stopped by the orchestrator (only that guarded process); real UI clicks remain owner-manual |
 | `test-recovery-e2e.bat` (`cmd /c`, Windows PowerShell 5.1) | exit 0 — 8/8 checks, `E2E_RECOVERY_OK` (verified twice by release after the `Get-FileHash` → `Get-Sha256Hex` fix, and once by the orchestrator; also passes via direct `powershell.exe -File`) |
@@ -311,7 +313,7 @@ Run by the orchestrator after all code, CI, script and documentation changes on
   1 as expected with a report and guarded cleanup; instruction/warnings checks
   passed. The full interactive Remove/Update flow needs the owner's clicks in
   the isolated RustyFiles window and remains owner-manual.
-- **Release workflow validation (local only; real GitHub Actions NOT run):**
+- **Release workflow validation (local):**
   PyYAML: old `release.yml` failed at line 161; new `release.yml` and `ci.yml`
   parse cleanly. Structural script checks passed; all embedded PowerShell `run`
   blocks parse with PS 5.1 (`5.1.26100.10248`) and pwsh 7.7.1. A temp-dir run
@@ -322,6 +324,33 @@ Run by the orchestrator after all code, CI, script and documentation changes on
   idempotent no-op, digest mismatch fail, bot draft replaced by id, foreign
   author refused, prerelease refused, wrong uploader fails, tag SHA mismatch
   fails, wrong URL fails) — all as expected.
+- **First public GitHub Actions run (2026-12-27, pre-clean history):** the
+  public repository `thebefast6239/rustypad` was created and `main` at
+  `c3fd16b` plus tag `v0.1.0` were pushed at 13:55 UTC.
+  - `CI` run `52118822362`: **success** — checkout, Rust 1.100.0, pinned
+    `cargo-audit` 0.23.0 install, fmt, check, clippy, tests, release build and
+    audit all passed.
+  - `Release from version tag` run `52118855807`: `build` job **success**
+    (tag/version/commit/main-ancestry and Cargo.lock checks, fmt/check/clippy/
+    tests/audit, `package.ps1`, Cargo.lock re-check, metadata + 5-file bundle,
+    upload of artifact `rustypad-release-bundle`, digest
+    `sha256:9ba172bed0e3a035caa87c1744a72afdfbe1edaf52d7a9bb181942a35c41052a`).
+    `publish` job downloaded and locally verified the bundle, then failed in
+    "Create, verify and publish release idempotently" (job failed, no published
+    release; raw logs require GitHub sign-in).
+  - Root cause identified and fixed locally: draft-asset verification required
+    the final public tag download URLs (`/releases/download/v0.1.0/...`) on a
+    draft release, but draft assets use draft/untagged URLs. The draft check now
+    verifies names/uploader/size/digest (or download-and-hash) and public
+    download URLs are checked only after publishing; the publish step also emits
+    a visible `::error title=Release publish failed::...` annotation with the
+    exact failure message. YAML/AST parse and the PowerShell error trap were
+    verified locally after the change; a real rerun is still required.
+  - This run used pre-clean history containing owner-only guides. Local `main`
+    was recreated as a clean root commit without them (old history kept only in
+    local `local-history`); the owner must delete/recreate the public repo and
+    push clean `main` + `v0.1.0`. The old run/release must not be used for the
+    catalog; the fresh clean-history run is the authoritative Stage B evidence.
 - **Independent review:** no BLOCKER/HIGH findings. 1 MEDIUM fixed (lifecycle
   script false-FAIL caveat) and 4 LOW addressed (3 code/script/test fixes; the
   2 s UI-thread serialisation cost documented; app-level coverage improved via
@@ -422,8 +451,9 @@ Run by the orchestrator after all code, CI, script and documentation changes on
 Baseline findings recorded on 2026-12-27 (details in
 `.agent/reports/baseline-audit.md`). All blocking/correctness findings are now
 **fixed locally**; the remaining LOW items are **deferred with rationale**.
-Workflow changes are locally validated only (real GitHub Actions run pending,
-Stage B).
+Workflow changes were locally validated and then exercised in the first public
+GitHub Actions run (CI and release `build` passed; `publish` draft-URL check bug
+found and fixed locally); clean-history rerun pending owner (Stage B).
 
 **Fixed (verified by automated tests/review above):**
 
@@ -529,9 +559,11 @@ modified.
 
 ### Not yet verified / blocked by public release
 
-- Public GitHub repository, public CI run, public tag `v0.1.0`, GitHub Actions
-  `release.yml` run (both jobs) and the real CI ZIP/`.sha256`/metadata (Stage
-  B).
+- Clean-history public GitHub CI run, `release.yml` run (both jobs, including
+  the fixed publish step), and the real clean-main CI ZIP/`.sha256`/metadata
+  (Stage B). The first run on pre-clean history passed CI and the release
+  `build` job; its `publish` failed on the fixed draft-URL check, and that
+  history still contains owner guides and must be replaced.
 - `scripts/prepare-addon-entry.ps1` against the real release; final
   `addons-entry.json`/patch.
 - `cargo test -p rf-app --lib addons_page --locked` in a separate clone of
@@ -595,7 +627,9 @@ modified.
   File types path limitation (versioned path).
 - No headless UI automation suite; real-process window-message script exists
   (`test-recovery-e2e.bat`) but does not replace manual GUI review.
-- `release.yml` verified locally only; never run on real GitHub Actions yet.
+- `release.yml` has run on GitHub once on pre-clean history: CI and the `build`
+  job passed; the `publish` draft-URL check bug was fixed locally, and a clean
+  history rerun is pending.
 - Agent system (OpenCode V2): permissions/policies are real runtime controls
   (now maximum autonomy: shell runs non-denied local commands without prompts)
   but **not a complete sandbox** — scripts/APIs/unanticipated syntax can
@@ -614,8 +648,8 @@ modified.
 ## Next tasks
 
 1. Orchestrator (completed in this task): final gate via `check.bat` passed,
-   `package.bat` rebuilt the final local ZIP (6,528,549 bytes, SHA-256
-   `5456b6fdc51dae09817a547410517025288b10617cb8de28982df735783b593c`),
+   `package.bat` rebuilt the final local ZIP (6,528,611 bytes, SHA-256
+   `f325a8b788013e50d5638515f44e7751c063f41558542307d480cb312b32e22e`),
    `addon-check.bat` and `test-addon.bat -SkipPackage` ran, `test-recovery-e2e.bat`
    passed via `.bat`, and focused local commits were created (no push).
 2. Owner: run `setup.bat` once if `check.bat` reports a cargo-audit version
@@ -627,9 +661,14 @@ modified.
 3. Owner: complete the local `docs/MANUAL_TESTING.md` (including the new recovery
    warning/dialog-error manual checks, multi-instance recovery and the
    unwritable-recovery-folder scenario).
-4. Owner: create the public GitHub repository, push `main`, confirm CI is
-   green, push tag `v0.1.0` (must point to a commit on `main`), verify the
-   `release.yml` `build` + `publish` jobs and the four release assets by
+4. Owner: delete the existing public repository `thebefast6239/rustypad` (its
+   pre-clean history contains owner-only guides), create a new empty public
+   repository with the same name, and push clean `main` + tag `v0.1.0`
+   (`git push -u origin main`; `git push origin v0.1.0`; never push the local
+   `local-history` branch). If the `publish` job reports 403 / "Resource not
+   accessible by integration", set Settings → Actions → General → Workflow
+   permissions to "Read and write permissions" and save. Confirm CI and both
+   release jobs are green and four assets are attached by
    `github-actions[bot]`; never delete the published release/tag and never
    full-rerun the workflow after publishing (see the local owner guide
    `docs/FIRST_RELEASE.md`).

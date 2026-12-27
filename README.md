@@ -99,8 +99,11 @@ GitHub release and review by the RustyFiles maintainer.
   and fails closed; tags and published releases are never deleted.
 - Automated tests: **115 passed** (75 unit + 18 `file_io` + 16 `recovery`
   integration + 6 `startup`). `test-recovery-e2e.bat` passed 8/8 locally
-  (`E2E_RECOVERY_OK`, real window messages, isolated temp config). The
-  `release.yml` workflow has not yet run on GitHub.
+  (`E2E_RECOVERY_OK`, real window messages, isolated temp config). The first
+  public GitHub Actions run on 2026-12-27 passed **CI** and the `release.yml`
+  `build` job; the `publish` job exposed a draft-asset URL check bug (fixed
+  locally), and the clean-history repository needs a fresh run (see
+  [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)).
 
 See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) for verified results and
 remaining work, and [docs/ADDON_COMPLIANCE.md](docs/ADDON_COMPLIANCE.md) for the

@@ -13,8 +13,10 @@ the public repository.
 - **Stage B — Release Ready**: public GitHub repository exists, public CI has
   passed, and the official package was built by `.github/workflows/release.yml`
   from a `vX.Y.Z` tag and attached to that tag's GitHub Release by
-  `github-actions[bot]` with real SHA-256/size metadata. **Not reached yet**
-  (no public repository/tag).
+  `github-actions[bot]` with real SHA-256/size metadata. **In progress:** first
+  public CI and release `build` passed on pre-clean history; the `publish`
+  draft-URL check was fixed locally; clean-history repo rerun and published
+  assets pending owner.
 - **Stage C — Submission Ready**: install/Open/live look/Remove/Update verified
   from the public HTTPS release, final catalog entry/patch generated from real
   CI metadata, upstream `cargo test -p rf-app --lib addons_page --locked` passes
@@ -228,8 +230,9 @@ locally and talks to the GitHub Releases API with step-scoped `GH_TOKEN`.
    - **verify the draft before publishing**: rediscover it via GraphQL + REST
      and require `draft == true`, author `github-actions[bot]`, same tag,
      exactly four assets with the expected names, `state == uploaded`,
-     uploader `github-actions[bot]`, size, digest (or download-and-hash
-     fallback) and the expected `browser_download_url`;
+     uploader `github-actions[bot]`, size and digest (or download-and-hash
+     fallback). Draft assets use draft/untagged download URLs, so the final
+     public tag `browser_download_url` is verified only after publishing;
    - **publish**: `gh release edit <tag> --repo <repo> --draft=false`, then
      fetch `repos/<repo>/releases/tags/<tag>` and verify `draft == false`,
      `prerelease == false`, author `github-actions[bot]`, tag, non-empty
@@ -295,14 +298,23 @@ artifact and becomes the release body.
 
 ### Verification status
 
-As of 2026-12-27 the workflows have not run on GitHub yet (Stage B is blocked
-on the owner's public repository and `v0.1.0` tag). Locally both workflow files
-parse as YAML, every embedded PowerShell block parses with the PowerShell AST
-parser, the metadata/bundle and local-verification steps were exercised in a
-temporary directory with the real local package, and the publish step's
-decision logic was exercised with a mocked `gh`. The real-process recovery
-check (`test-recovery-e2e.bat`) passed locally on 2026-12-27 (see its section
-below). These local checks do not replace a real GitHub Actions run.
+As of 2026-12-27 the workflows were exercised on GitHub for the first time on
+tag `v0.1.0` (pre-clean history): **CI succeeded** and the `release.yml`
+**`build` job succeeded** (all checks, package, 5-file bundle artifact).
+The `publish` job downloaded and verified the bundle, then failed in the
+publish step because draft-asset verification required the final public tag
+download URLs; draft assets use draft/untagged URLs. The check was fixed so
+public download URLs are verified only after publishing (drafts still verify
+names, uploader, size and digest/download-hash), and the publish step now emits
+a visible `::error title=Release publish failed::...` annotation with the exact
+message. The local mocked-`gh` scenarios were written before this change;
+YAML/AST parsing and the PowerShell error trap were re-checked locally after
+the fix. The old run used history that contained owner-only guides; the owner
+must recreate the public repository from clean `main`, push clean `main` and
+`v0.1.0`, and confirm both jobs and the four assets. That fresh run is the
+authoritative Stage B verification; these local checks do not replace it.
+The real-process recovery check (`test-recovery-e2e.bat`) passed locally on
+2026-12-27 (see its section below).
 
 ## Preparing the catalog entry (after release)
 

@@ -138,8 +138,10 @@ Always separate: automated test result, real-process window-message check,
 real GUI capture/check, simulation (e.g. local Update 0.1.0→0.1.1), owner
 manual check, and unverified scenario.
 
-Known unverified areas (as of 2026-12-27): real GitHub Actions `release.yml`
-run (both jobs; locally validated with YAML/AST/temp-dir/mock-`gh` only),
+Known unverified areas (as of 2026-12-27): clean-history GitHub Actions
+`release.yml` rerun after the draft-URL fix (first run: CI + `build` job passed;
+`publish` failed on the fixed draft check; locally validated with YAML/AST/
+temp-dir/mock-`gh`),
 public HTTPS install/update/remove, final `prepare-addon-entry.ps1` output and
 upstream `addons_page` test with the final entry, full interactive
 `test-addon-lifecycle.bat` flow (owner clicks), visual review of the new

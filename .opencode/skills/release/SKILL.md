@@ -19,8 +19,9 @@ publication questions. Read `docs/RELEASE.md`, `docs/PROJECT_STATUS.md`,
 - **Release Ready (Stage B)** — public GitHub repository exists, real GitHub
   Actions CI passed, the two-job `release.yml` ran on a `vX.Y.Z` tag and
   attached the CI-built official ZIP/metadata to that tag's release as
-  `github-actions[bot]`, real SHA-256/size. **Not reached yet** (no public
-  repo/tag; workflow validated locally only).
+  `github-actions[bot]`, real SHA-256/size. **In progress:** first public CI and
+  release `build` passed on pre-clean history; `publish` draft-URL check fixed
+  locally; clean-history rerun pending owner.
 - **Submission Ready (Stage C)** — public HTTPS install/open/live look/remove/
   update verified, final `addons.json` entry/patch from real CI metadata,
   upstream `cargo test -p rf-app --lib addons_page --locked` passes with final
@@ -126,12 +127,19 @@ Never use a local build hash/size or simulation as official CI provenance.
 - Upstream catalog test before PR: in a separate RustyFiles copy with final
   entry in `addons.json`, run `cargo test -p rf-app --lib addons_page --locked`
   (template entry previously passed 11/11; rerun with final real entry).
-- Verification status: workflow validated locally only (PyYAML parse of both
-  workflows; structural checks; PS 5.1 + pwsh AST of all embedded run blocks;
-  temp-dir metadata/bundle step with real local package + negative cases;
-  local bundle verification; mocked `gh` publish scenarios incl. fresh publish,
-  idempotent no-op, digest mismatch, bot draft replaced by id, foreign author/
-  prerelease/uploader/tag SHA/URL failures). **Real GitHub Actions not run.**
+- Verification status: locally validated (PyYAML parse of both workflows;
+  structural checks; PS 5.1 + pwsh AST of all embedded run blocks; temp-dir
+  metadata/bundle step with real local package + negative cases; local bundle
+  verification; mocked `gh` publish scenarios incl. fresh publish, idempotent
+  no-op, digest mismatch, bot draft replaced by id, foreign author/prerelease/
+  uploader/tag SHA/URL failures). **First real GitHub Actions run 2026-12-27
+  (pre-clean history):** CI success; release `build` success (5-file bundle
+  artifact uploaded); `publish` downloaded/verified bundle then failed on a
+  draft-asset public-URL check (draft assets use draft/untagged URLs). Fixed
+  locally: draft check skips public tag URLs (verified after publish) and the
+  publish step emits `::error title=Release publish failed::...`. Clean-history
+  rerun pending owner (delete/recreate repo without owner guides, push clean
+  `main` + tag; if 403, set repo Workflow permissions to read/write).
 
 ## Packaging and lifecycle checks (local, not public provenance)
 

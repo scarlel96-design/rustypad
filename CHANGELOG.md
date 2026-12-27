@@ -115,6 +115,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
   `audit-0.23.0`. `ci.yml` checkout also disables persisted credentials.
 - Local package rebuilt after the hardening changes; output stays
   `origin: local-build` and is never catalog provenance.
+- Fixed the first real GitHub Actions run finding in the release `publish` job:
+  draft-asset verification no longer requires the final public tag download URLs
+  (draft assets use draft/untagged URLs); public URLs are verified only after
+  publishing. The publish step now emits `::error title=Release publish
+  failed::...` with the exact error message. (First run: CI and release `build`
+  job passed; clean-history rerun pending owner.)
 
 ### Changed — Public repository hygiene
 

@@ -110,8 +110,10 @@ is claimed.
 ## Tried
 
 Tested on Windows 11 Pro x64 (NT 10.0.26300) with real GPU (NVIDIA RTX 3060):
-- public GitHub Actions workflow in this repository before release: not yet
-  run at draft time — **update this line after release** with the real run URL;
+- public GitHub Actions workflows: first run on 2026-12-27 (pre-clean history)
+  passed CI and the release `build` job; the `publish` job exposed a draft-URL
+  check bug (fixed locally). No published release yet — **update this line after
+  the clean-history release** with the real run URL;
 - installed public release with SHA-256 check and Open/Remove: **to be done
   after release**;
 - isolated test copy of RustyFiles 1.3.5-nightly (separate config via
@@ -156,11 +158,11 @@ Tested on Windows 11 Pro x64 (NT 10.0.26300) with real GPU (NVIDIA RTX 3060):
 
 ## Not tried yet
 
-- public GitHub Actions tag release (two-job `build` + `publish` workflow,
-  `github-actions[bot]` provenance) and real download over HTTPS from it — the
-  workflow has been validated locally only (YAML/AST, temp-dir metadata and
-  bundle checks, mocked `gh` publish scenarios); the owner performs the push
-  and tag;
+- public GitHub Actions tag release with published assets (two-job `build` +
+  `publish` workflow, `github-actions[bot]` provenance) and real download over
+  HTTPS from it — the first GitHub run passed CI and the release `build` job;
+  the `publish` draft-URL check was fixed locally and awaits the clean-history
+  rerun by the owner (no published release yet);
 - real RustyFiles installed from the **public** release (the local stand used a
   local manifest before the public release existed);
 - a second real public release for an update (update was simulated locally,

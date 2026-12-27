@@ -428,8 +428,8 @@ CI/tag release and public HTTPS RustyFiles install verification.
   + 6 `startup`), `cargo build --locked`, `cargo build --release --locked`,
   `cargo audit` (pinned 0.23.0; exit 0; 0 vulnerabilities; same two allowed
   unmaintained warnings `paste 1.0.15`, `ttf-parser 0.25.1`). Final
-  `package.bat` rebuild passed (6,528,549 bytes, SHA-256
-  `5456b6fdc51dae09817a547410517025288b10617cb8de28982df735783b593c`; local
+  `package.bat` rebuild passed (6,528,611 bytes, SHA-256
+  `f325a8b788013e50d5638515f44e7751c063f41558542307d480cb312b32e22e`; local
   only); `addon-check.bat` Stage A PASS (B/C expected pending);
   `test-addon.bat -SkipPackage` prepared the isolated stand from the final ZIP
   and launched the copied RustyFiles (guarded process stopped);
@@ -449,11 +449,17 @@ CI/tag release and public HTTPS RustyFiles install verification.
   compare check, remote tag SHA check, robust `Cargo.lock` check, 5-file
   bundle artifact, idempotent fail-closed publish; four vetted official actions
   SHA-pinned; `cargo-audit` 0.23.0 pinned in CI and local scripts
-  (`setup.ps1`/`check.ps1`/`common.ps1`). Locally validated only: YAML parse,
+  (`setup.ps1`/`check.ps1`/`common.ps1`). Locally validated: YAML parse,
   PS 5.1/7.7 AST of embedded blocks, temp-dir metadata/bundle run with the real
   local package + negative cases, local bundle verification, mocked-`gh`
-  publish step across 9 scenarios. **Real GitHub Actions run not performed**
-  (Stage B pending owner).
+  publish step across 9 scenarios. **First real GitHub Actions run
+  (2026-12-27, pre-clean history):** CI succeeded; the release `build` job
+  succeeded (checks, package, 5-file bundle artifact uploaded); the `publish`
+  job downloaded/verified the bundle then failed on a draft-asset public-URL
+  check (draft assets use draft/untagged URLs). Fixed locally: draft check no
+  longer requires public tag URLs (they are verified after publishing) and the
+  publish step emits `::error title=Release publish failed::...`. Clean-history
+  rerun pending owner; old history with owner guides must be replaced.
 - **Owner-guided lifecycle verifier:** `test-addon-lifecycle.bat`
   (`scripts/test-addon-lifecycle.ps1`) isolated under `dist\test-addon`,
   writes `lifecycle-report.json` (`origin: local-simulation`); PS 5.1/pwsh AST
@@ -484,8 +490,9 @@ CI/tag release and public HTTPS RustyFiles install verification.
   `docs/PROJECT_STATUS.md`. Not a complete sandbox (see §5). Residual prompt
   wording (`remove_all` concern in `orchestrator.md`, two-action list in
   `release.md`) still awaits a separate system task.
-- **Not verified in this record:** real GitHub Actions run/release assets,
-  public HTTPS RustyFiles install/update/remove, `prepare-addon-entry.ps1`
-  against a real release, final entry upstream `addons_page` test, full
-  interactive lifecycle flow, visual review of the new recovery warnings,
-  Windows DPI 125/150%, physical Cyrillic/IME, ARM64.
+- **Not verified in this record:** clean-history GitHub Actions rerun after the
+  draft-URL fix and published release assets, public HTTPS RustyFiles
+  install/update/remove, `prepare-addon-entry.ps1` against a real release,
+  final entry upstream `addons_page` test, full interactive lifecycle flow,
+  visual review of the new recovery warnings, Windows DPI 125/150%, physical
+  Cyrillic/IME, ARM64.

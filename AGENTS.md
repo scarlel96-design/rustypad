@@ -339,11 +339,14 @@ packaging, a two-job least-privilege tag-driven release workflow with pinned
 `cargo-audit` 0.23.0 and vetted actions, isolated test stand, lifecycle and
 real-process recovery scripts, readiness checker, catalog entry/patch
 templates, and compliance/submission docs. The pre-release hardening changes
-are verified locally only; the release workflow has not yet run on GitHub.
+are verified locally, and a first public GitHub Actions run on the pre-clean
+history passed CI and the release `build` job; the `publish` job's draft-URL
+check bug was fixed locally, and a clean-history GitHub rerun is pending.
 
-Not done locally (owner/public actions required): create public GitHub repository
-and remote, push, run public CI, push `v0.1.0` tag, let GitHub Actions build and
-attach the official ZIP/icon/metadata, run `scripts/prepare-addon-entry.ps1`,
+Not done locally (owner/public actions required): recreate the public GitHub
+repository without owner-only guides, push clean `main`, run public CI, push
+`v0.1.0` tag, let GitHub Actions build and attach the official ZIP/icon/metadata,
+run `scripts/prepare-addon-entry.ps1`,
 verify installation/update/removal through a real RustyFiles from public HTTPS
 release, run upstream `cargo test -p rf-app --lib addons_page` on a copy with
 the final entry, and submit the PR. Until accepted by the RustyFiles maintainer,
