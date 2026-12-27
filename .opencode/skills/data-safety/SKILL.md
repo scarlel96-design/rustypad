@@ -41,7 +41,12 @@ data-loss risk.
   dedicated task):
   - atomic replace does not preserve NTFS ACLs/ADS/hidden attributes/hard links
     and may drop file-level EFS encryption; read-only targets refused; EFS
-    detection is not implemented;
+    detection is not implemented; it also replaces a symbolic link itself
+    instead of writing the link target (external-change/read-only checks use
+    `symlink_metadata`, read follows links). Maintainer-requested fix (resolve
+    symlink, update target, `ReplaceFileW` for existing files to preserve
+    permissions/DACL/ADS/hidden/creation time, regression tests) is planned for
+    0.2.0 and **not implemented**; do not silently change save behavior;
   - orphaned sibling save temp files can remain after a crash before rename and
     may hold the newest bytes — they are left in place rather than auto-deleted;
   - saves are not capped at the 16 MiB read limit (refusing Save could block

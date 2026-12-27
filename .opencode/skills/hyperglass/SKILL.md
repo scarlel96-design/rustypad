@@ -25,9 +25,10 @@ window lifetimes, or when verifying Mica/Mica Alt/Acrylic/Solid/HyperGlass.
   documented change matches RustyFiles' `rf-gpui` fork. Apache-2.0 license kept
   in `vendor/gpui_renderer_d3d11/LICENSE-APACHE`; see `THIRD_PARTY_NOTICES.md`.
   Revisit only when upstream GPUI no longer needs it.
-- Upstream note (fresh audit 2026-12-27 ~15:40 UTC, `main` = `fc08c41`; catalog
-  follow-up same day saw `main` at `f93bce69` then `c34d2e7c`, no full re-audit
-  after `fc08c41`):
+- Upstream note (fresh check 2026-12-27 21:25–21:33 UTC verified `main` `b7be8850`;
+  earlier audit ~15:40 UTC was `fc08c41`, catalog follow-up `f93bce69`/`c34d2e7c`):
+  rustypad 0.1.0 is listed in the RustyFiles add-on catalog (community,
+  experimental; PR #7018 merged 2026-12-27). `rf-gpui` pin unchanged.
   `crates/rf-glass/src/engine.rs` changed +63/-7 since `11c2033` (commits
   `b9a34a3d`, `4f77a19a`, `ff20b630`: Windows 10/Dock glass internals; earlier
   `02f75c00` Windows 10 capture re-exclusion fix — no public API change, not

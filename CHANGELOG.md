@@ -7,6 +7,28 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Accepted — RustyFiles add-on catalog listing
+
+- `rustypad` 0.1.0 was accepted into the RustyFiles add-on catalog: PR
+  [#7018](https://github.com/gelenmedya/rustyfiles/pull/7018) merged by
+  maintainer `gelenmedya` on 2026-12-27T21:05:44Z (merge commit `c4f5c954`),
+  and upstream `addons.json` lists `rustypad` as a community add-on marked
+  `experimental` (24th of 25 entries at verified `main` `b7be8850`, last
+  `dockplay`). Maintainer commit `471d0a4c` reformatted only whitespace and
+  apostrophe escaping of the entry; parsed JSON is identical to the generated
+  entry. No functional code changes after 0.1.0 yet.
+- Recorded maintainer feedback for the next version (planned for 0.2.0, not
+  implemented): resolve symbolic links and update the link target instead of
+  replacing the link, use `ReplaceFileW` to preserve hand-set
+  permissions/ACLs, and add regression tests. Next catalog update must change
+  version, release URL, SHA-256 and size in the existing entry and include a
+  new VirusTotal scan link in the PR.
+- Recorded dialog research finding for 0.2.0 (not implemented): RustyFiles'
+  own Open/Save picker works through a per-user COM
+  `IFileOpenDialog`/`IFileSaveDialog` hook; rustypad 0.1.0's legacy
+  `comdlg32` dialogs are not intercepted, so the standard Windows dialog is
+  shown.
+
 ### Added — Autonomous engineering system (OpenCode Desktop)
 
 - Project OpenCode V2 configuration (`opencode.jsonc`): default primary agent
@@ -203,15 +225,17 @@ and this project follows [Semantic Versioning](https://semver.org/).
   local history is preserved only in the private local branch `local-history`
   (never pushed).
 
-Editor extras (tabs, find/replace, line numbers) remain intentionally frozen
-until the 0.1.0 add-on is accepted/listed in RustyFiles' catalog.
+Editor extras (tabs, find/replace, line numbers) were frozen until the 0.1.0
+add-on was accepted/listed in RustyFiles' catalog; the listing was accepted on
+2026-12-27 and 0.2.0 is planned (nothing implemented yet).
 
 ## [0.1.0] - 2026-12-27
 
 First add-on-ready release, published as `v0.1.0` by GitHub Actions from the
 clean-history public repository on 2026-12-27 (the catalog entry was generated
-and verified later the same day; see Unreleased). Not yet accepted into
-RustyFiles' official catalog.
+and verified later the same day; see Unreleased). It was not yet in RustyFiles'
+catalog at release time; it was accepted into the add-on list as experimental
+later on 2026-12-27 (PR #7018; see Unreleased).
 
 ### Added — RustyFiles add-on integration
 

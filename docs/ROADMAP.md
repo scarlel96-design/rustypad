@@ -1,10 +1,11 @@
 # Roadmap
 
 rustypad grows in small, stable steps. Each milestone ships only after the
-previous one is tested and stable. No dates are promised. Editor extras are
-frozen until the 0.1.0 add-on is accepted and listed in RustyFiles.
+previous one is tested and stable. No dates are promised. The 0.1.0 add-on was
+accepted into the RustyFiles add-on catalog on 2026-12-27 (listed as
+`experimental`); 0.2.0 work may begin and is **planned, not implemented yet**.
 
-## 0.1.0 — Foundation + Add-on Ready (current)
+## 0.1.0 — Foundation + Add-on Ready (released; listed as experimental)
 
 Foundation:
 
@@ -35,19 +36,47 @@ Add-on Ready (this stage):
   recovery E2E script, catalog entry/patch generation script (old template files
   kept only as historical placeholders), full docs.
 - Public release `v0.1.0` built and published by GitHub Actions from the
-  clean-history public repository (2026-12-27); final catalog entry/patch
-  generated from it (script fixes `0635357` + `073a5c4`); public HTTPS
+  clean-history public repository (2026-12-27); catalog entry/patch generated
+  from it (script fixes `0635357` + `073a5c4`); public HTTPS
   install/Open/live look/Remove + recovery verified in an isolated RustyFiles
   copy; upstream catalog tests passed with the final entry (13/13 at
-  `f93bce69` and `c34d2e7c`; earlier 13/13 at `fc08c41`); upstream `main` is
-  still moving.
-- Awaiting: owner re-fetch of upstream `main` (rerun
-  `prepare-addon-entry.ps1` if `addons.json` moved) and PR submission to
-  `gelenmedya/rustyfiles`, maintainer acceptance, and optional owner manual
-  checks (DPI 125/150%, Cyrillic/IME, full interactive lifecycle script, full
-  appearance-control click-through).
+  `f93bce69` and `c34d2e7c`; earlier 13/13 at `fc08c41`).
+- **Listed in RustyFiles:** PR
+  [#7018](https://github.com/gelenmedya/rustyfiles/pull/7018) merged by
+  maintainer `gelenmedya` on 2026-12-27T21:05:44Z (merge commit `c4f5c954`);
+  rustypad 0.1.0 is in upstream `addons.json` as a community add-on marked
+  `experimental` (24th of 25 entries at verified `main` `b7be8850`, last
+  `dockplay`). Maintainer commit `471d0a4c` reformatted only whitespace and
+  apostrophes. Remaining manual/unverified checks: DPI 125/150%,
+  Cyrillic/IME, full interactive lifecycle script, full appearance-control
+  click-through and a real version-to-version update through a second public
+  release (planned for 0.2.0).
 
-## After add-on acceptance — 0.2.0 Everyday comfort
+## 0.2.0 — Dialog and save safety first, then Everyday comfort (planned, not implemented)
+
+First, post-acceptance fixes (recorded from maintainer review and research):
+
+- **RustyFiles-style file dialogs:** replace the legacy `comdlg32` dialogs
+  with COM `IFileOpenDialog`/`IFileSaveDialog` so RustyFiles' own Open/Save
+  picker appears when its per-user integration hook is enabled (modern Windows
+  dialog otherwise). It is not a documented add-on API but works automatically
+  for apps using the modern COM dialogs. Needs interactive verification with
+  the hook on/off, RustyFiles running/not, isolated stand env caveat, Russian
+  UI. See `docs/INTEGRATION.md` §3.1.
+- **Save safety requested by the maintainer:** resolve symbolic links before
+  saving and update the link target instead of replacing the link; use
+  `ReplaceFileW` for existing files to preserve hand-set permissions/DACL,
+  ADS, hidden attributes and creation time; add regression tests (plus a
+  dangling-link policy and external-change checks on the resolved target).
+- **Catalog update flow:** build the new ZIP by tag-triggered GitHub Actions
+  release, update the existing `rustypad` entry in `addons.json` (new
+  version, URL, SHA-256, size; replace, do not append a duplicate), include a
+  new VirusTotal scan link in the PR, use the `docs/addons.md` PR title style
+  (e.g. "rustypad in the add-on list is 0.2.0"), rerun upstream catalog tests.
+  `scripts/prepare-addon-entry.ps1` currently appends and needs a
+  replace-entry mode.
+
+Then the planned "Everyday comfort" features:
 
 - Tabs for several documents in one window (with per-tab modified state).
 - Find and replace (case sensitivity and whole-word options).

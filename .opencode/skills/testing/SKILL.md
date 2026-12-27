@@ -87,7 +87,7 @@ skips final "press Enter" pauses, not owner clicks in RustyFiles).
   2026-12-27 (`E2E_RECOVERY_OK`, temp/process cleanup verified; negative `-Exe`
   path fails cleanly).
 
-## Public release verification (2026-12-27)
+## Public release verification and catalog acceptance (2026-12-27; synced 2026-12-28)
 
 - Clean-history public repo `thebefast6239/rustypad`: `main` = 3 commits, tag
   `v0.1.0` = `31ceda6`; fresh clone/API audit: only refs `main` + `v0.1.0`, 132
@@ -97,8 +97,21 @@ skips final "press Enter" pauses, not owner clicks in RustyFiles).
   `github-actions[bot]` with 4 assets (ZIP 6,528,740 bytes, SHA-256
   `d1d6b8dc28574082d88cecdad8d28852695efd3dbfabc86da5bcf45d143880bd`,
   `.sha256`, `rustypad-256.png`, `release-metadata.json`). Old pre-clean runs
-  are historical only, not provenance; post-tag commits (`0635357`, `073a5c4`
-  and docs) are not in the 0.1.0 archive.
+  are historical only, not provenance; post-tag local commits (`0635357`,
+  `073a5c4`, `2f50c1d` and docs) are on local `main` (3 ahead of `origin`, not
+  pushed) and not in the 0.1.0 archive.
+- **Catalog accepted:** PR
+  [#7018](https://github.com/gelenmedya/rustyfiles/pull/7018) merged by
+  `gelenmedya` 2026-12-27T21:05:44Z (merge commit `c4f5c954`; head `f7e915ac`;
+  only `addons.json`, +27/-0). Maintainer commit `471d0a4c` reformatted only
+  whitespace/apostrophes (parsed JSON identical). Verified fresh upstream:
+  `main` `b7be8850e69ed6e1def58d20178dfd16e7b3a38d` (2026-12-27T21:26:12Z),
+  `addons.json` 25 entries, `rustypad` 24th (0-based 23, version 0.1.0,
+  community, experimental, sha256 `d1d6…880bd`, size 6528740, no `uninstall`,
+  no `locales`), last `dockplay`. `docs/addons.md` unchanged since `52ab3c6c`;
+  VirusTotal requirement confirmed (link supplied; maintainer confirmed scan
+  no detections, source at `v0.1.0` clean, SHA-256 matches release). Installed
+  main RustyFiles later observed as `1.3.5-nightly.20261227.ga6a400d`.
 - `scripts\prepare-addon-entry.ps1` (fixes `0635357` CRLF/ZIP+MZ and `073a5c4`
   single backslashes in `description`/`usage`) plain invocation exit 0; final
   artifacts in gitignored `dist\`: `addons-entry.json` 2,699 B (sha256
@@ -141,12 +154,15 @@ skips final "press Enter" pauses, not owner clicks in RustyFiles).
 - Fresh upstream audit 2026-12-27 ~15:40 UTC: `main` = `fc08c41` (577 ahead of
   `11c2033`, 627 ahead of pin `d8a815d`); optional `locales` in
   `docs/addons.md`; `addons.json` at `fc08c41` 21 entries, last `obriva`; no
-  mandatory adaptation. Catalog follow-up same day: `main` advanced to `f93bce69` then
-  `c34d2e7c` (10 changed non-catalog `rf-*` files; `addons.json` unchanged
-  between them: 23 entries, 87,291 B, sha256
-  `7f206557a68f923ef120d23504b9e3f471639640fa93ce953735426fb2d8c639`, last
-  `rusty-rdc`);
-  no full upstream re-audit after `fc08c41` — re-check `main` before the PR.
+  mandatory adaptation. Catalog follow-up same day: `f93bce69`/`c34d2e7c`
+  (10 changed non-catalog `rf-*` files; `addons.json` unchanged between them:
+  23 entries, last `rusty-rdc`). Fresh check 21:25–21:33 UTC: `main`
+  `b7be8850e69ed6e1def58d20178dfd16e7b3a38d`, 25 entries (`rustypad` 24th, last
+  `dockplay`), `docs/addons.md` unchanged since `52ab3c6c`, contract paths
+  unchanged (`addons_page.rs` only a 3-line hypersnip search fix), no dialog
+  env var/API; printed catalog tests with the 0.1.0 entry were verified before
+  the merge (13/13 at `f93bce69`/`c34d2e7c`). Rerun tests with the updated
+  entry for the next version.
 - QA controls at `31ceda6` + `0635357`: fmt/check/clippy/test (115 passed)/
   `git diff --check` exit 0; PS 5.1 + pwsh 7.7.1 AST parse OK. At `073a5c4`:
   fmt/clippy/test (115 passed) exit 0; script AST parse OK (18,472 B, UTF-8 BOM,
@@ -178,7 +194,8 @@ skips final "press Enter" pauses, not owner clicks in RustyFiles).
   gitignored `dist\` holds the public release's `release-metadata.json`, the
   CI-built ZIP/`.sha256` (matching metadata), and generated
   `addons-entry.json`/`addons.patch` (otherwise those lines show yellow
-  "missing").
+  "missing"). Catalog listing itself is accepted; script report checks are
+  local only.
 
 ## Quality gates (proportional)
 
@@ -220,15 +237,35 @@ Always separate: automated test result, real-process window-message check,
 real GUI capture/check, simulation (e.g. local Update 0.1.0→0.1.1), owner
 manual check, and unverified scenario.
 
-Known unverified areas (as of 2026-12-27 after the public `v0.1.0` release):
-owner PR submission to `gelenmedya/rustyfiles` and maintainer acceptance
-(catalog listing), version-to-version update through a second public release
-(only local same-bytes 0.1.0→0.1.1 simulation), full interactive
-`test-addon-lifecycle.bat` flow (owner clicks), visual review of the new
-recovery failure warnings/inline dialog errors (EN/RU, scales 87–125%),
-Windows DPI 125/150%, physical Cyrillic/IME, full native dialog visual review,
-every RustyFiles UI appearance control individually, forced GPU failure/old
-Windows fallback at runtime, ARM64. (Clean-history CI/release, real
-`prepare-addon-entry.ps1` output, public HTTPS install/Open/live look/Remove +
-recovery, and upstream `addons_page` 13/13 with the final entry are verified —
-see above.)
+Known unverified areas (as of 2026-12-27 after the public `v0.1.0` release and
+the catalog merge; docs sync 2026-12-28):
+version-to-version update through a second public release (only local
+same-bytes 0.1.0→0.1.1 simulation), full interactive `test-addon-lifecycle.bat`
+flow (owner clicks), visual review of the new recovery failure warnings/inline
+dialog errors (EN/RU, scales 87–125%), Windows DPI 125/150%, physical
+Cyrillic/IME, full native dialog visual review, every RustyFiles UI appearance
+control individually, forced GPU failure/old Windows fallback at runtime, ARM64.
+Catalog listing is now verified accepted (PR #7018 merged 2026-12-27T21:05:44Z;
+`rustypad` 24th of 25 at `b7be8850`, experimental); no new code was verified
+after 0.1.0 because none changed.
+
+Planned 0.2.0 verification (not implemented yet; add real tests when code lands):
+
+- **RustyFiles-style file dialogs (COM `IFileOpenDialog`/`IFileSaveDialog`):**
+  verify RustyFiles picker appears with the hook ON (modern Windows dialog with
+  hook OFF / `RUSTYFILES_WINDOWS_DIALOG=1`), RustyFiles running and not running,
+  Russian UI labels/filter, initial name folder, overwrite prompt, isolated
+  stand env caveat (the picker is spawned as the normal RustyFiles session;
+  RustyNotes clears `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE`,
+  `RUSTYFILES_MULTI_INSTANCE` in its own process for that). The old claim that
+  `IFileDialog` was blocked on this Windows build is likely a test-harness
+  artifact and must be re-verified.
+- **Save safety (maintainer request):** regression tests for saving through a
+  symbolic link (target updated, link preserved), `ReplaceFileW` on existing
+  files preserving hand-set permissions/DACL, hidden attribute, ADS and
+  creation time; read-only target error; dangling symlink policy; destination
+  missing; external-change/read-only checks on the resolved target while the
+  UI keeps the logical path; no temp-file orphan regression.
+- **Next catalog update:** new entry values replace the existing entry; new
+  VirusTotal link in PR; catalog tests rerun; real 0.1.0→0.2.0 update verified
+  in an isolated stand.

@@ -74,8 +74,12 @@ platform questions. Target: Windows 11 x64; non-UI logic kept portable.
 - No code signing, no admin requirement, no autostart/tasks/services/registry
   writes/file associations; no network client in rustypad.
 - Windows atomic rename replaces target but does not preserve NTFS ACLs, ADS,
-  hidden attributes or hard links; read-only targets are refused; atomic temp
-  file is a sibling with `create_new` and `sync_all`.
+  hidden attributes, hand-set permissions or hard links, and replaces a
+  symbolic link itself instead of updating the link target; read-only targets
+  are refused; atomic temp file is a sibling with `create_new` and `sync_all`.
+  Maintainer-requested fix (resolve symlink, `ReplaceFileW` for existing files,
+  regression tests) is planned for 0.2.0, not implemented (maintainer feedback
+  PR #7018).
 - No single-instance lock; multiple rustypad processes are allowed. Recovery
   snapshots are multi-instance safe (canonical `recovery-<pid>-<stamp>.json`
   identity, checked single-record removal, no folder-wide deletion; live PIDs
@@ -83,5 +87,10 @@ platform questions. Target: Windows 11 x64; non-UI logic kept portable.
   wins) — keep multi-instance effects in mind.
 - ARM64 not built or verified; never claim/support it without real build and
   hardware testing.
-- `GetOpenFileNameW`/`GetSaveFileNameW` legacy common dialogs are deliberate;
-  ensure owner HWND and STA thread are preserved if touching dialog code.
+- `GetOpenFileNameW`/`GetSaveFileNameW` legacy common dialogs are the current
+  0.1.0 implementation; they are **not** intercepted by RustyFiles' per-user
+  COM `IFileOpenDialog`/`IFileSaveDialog` hook (not a documented add-on API),
+  so RustyFiles' own picker is not shown. Planned 0.2.0 switch to COM
+  `IFileOpenDialog`/`IFileSaveDialog` (not implemented) must preserve the STA
+  thread and owner HWND and localized labels; verify hook on/off and
+  RustyFiles running/not.

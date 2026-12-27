@@ -9,9 +9,10 @@ live, and treats every document as something worth protecting.
 
 rustypad is an independent MIT project. It is not a RustyFiles fork, is not an
 official or approved RustyFiles add-on, and is not affiliated with or endorsed by
-the RustyFiles author. Its public release `v0.1.0` is built by GitHub Actions;
-the catalog submission is prepared and awaiting owner submission and review by
-the RustyFiles maintainer.
+the RustyFiles author. Its public release `v0.1.0` is built by GitHub Actions,
+and rustypad 0.1.0 is listed in the RustyFiles add-on catalog as a community
+add-on marked **experimental** (catalog PR merged 2026-12-27; every new community
+add-on starts experimental).
 
 ![rustypad in light theme](docs/screenshots/rustypad-light.png)
 
@@ -249,18 +250,25 @@ warnings (`paste 1.0.15`, `ttf-parser 0.25.1`).
   provide a generic add-on API to open an arbitrary selected file (see
   [docs/INTEGRATION.md](docs/INTEGRATION.md)); its **Settings → File types** can
   pass a file path as a normal argument.
-- `rustypad` is **not yet listed** in RustyFiles' `addons.json` (it remains an
-  independent community add-on until accepted by the RustyFiles maintainer).
-  The final catalog entry/patch were generated from the public release, public
-  HTTPS install/Open/live look/Remove was verified in an isolated RustyFiles
-  copy, the upstream catalog tests (`cargo test -p rf-app --lib addons_page
-  --locked`) passed 13/13 at `f93bce69` and `c34d2e7c` with the final entry
-  (earlier 13/13 at `fc08c41`), and the PR text is ready. Upstream `main` is
-  still moving. Remaining: the owner re-fetches upstream `main`, reruns
-  `scripts/prepare-addon-entry.ps1` if `addons.json` moved, and submits the PR
-  (see [docs/ADDON_SUBMISSION.md](docs/ADDON_SUBMISSION.md)).
-- See [docs/ADDON_SUBMISSION.md](docs/ADDON_SUBMISSION.md),
-  [docs/INTEGRATION.md](docs/INTEGRATION.md), and
+- `rustypad` 0.1.0 **is listed** in RustyFiles' `addons.json` as a community
+  add-on marked `experimental`: PR
+  [#7018](https://github.com/gelenmedya/rustyfiles/pull/7018) was merged by
+  maintainer `gelenmedya` on 2026-12-27T21:05:44Z; the entry was reformatted by
+  the maintainer in `471d0a4c` without semantic changes, and at verified
+  upstream `main` `b7be8850` rustypad is 24th of 25 entries (last `dockplay`).
+  The public release was installed/opened/live-look/removed from the public
+  HTTPS release in an isolated RustyFiles copy, and upstream catalog tests
+  passed with the final entry before the merge. rustypad remains an independent
+  community add-on.
+- Known 0.1.0 gaps recorded for 0.2.0 (**planned, not implemented**): file
+  dialogs use the legacy Windows common dialog, not RustyFiles' own Open/Save
+  picker (switch to COM `IFileOpenDialog`/`IFileSaveDialog` planned); saving
+  replaces a symbolic link instead of updating its target and does not preserve
+  hand-set permissions/ACLs (symlink resolution + `ReplaceFileW` with
+  regression tests requested by the maintainer); a real version-to-version
+  update through a second public release is still untested.
+- See [docs/ADDON_SUBMISSION.md](docs/ADDON_SUBMISSION.md) (historical PR
+  record), [docs/INTEGRATION.md](docs/INTEGRATION.md), and
   [docs/RELEASE.md](docs/RELEASE.md).
 
 ## Project documents
@@ -269,8 +277,8 @@ warnings (`paste 1.0.15`, `ttf-parser 0.25.1`).
   results, known limitations, next tasks.
 - [docs/ADDON_COMPLIANCE.md](docs/ADDON_COMPLIANCE.md) — audit against official
   RustyFiles add-on requirements with status and evidence.
-- [docs/ROADMAP.md](docs/ROADMAP.md) — milestones; editor extras are frozen
-  until the add-on is accepted and listed in RustyFiles.
+- [docs/ROADMAP.md](docs/ROADMAP.md) — milestones; 0.1.0 is listed in RustyFiles
+  and 0.2.0 is planned (not implemented yet).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — how the code works.
 - [docs/INTEGRATION.md](docs/INTEGRATION.md) — upstream research at the pinned
   and freshly checked RustyFiles commits and integration details.

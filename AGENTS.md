@@ -355,27 +355,43 @@ single-backslash paths; local `dist\` artifacts, not committed), public HTTPS
 install/Open/live look/Remove + recovery restore were verified in an isolated
 RustyFiles copy, the upstream catalog tests with the final entry passed 13/13
 at `f93bce69` and `c34d2e7c` (earlier 13/13 at `fc08c41`), and a fresh upstream
-audit at `fc08c41` found no mandatory adaptation. Upstream `main` is still
-moving (`addons.json` unchanged between `f93bce69` and `c34d2e7c`: 23 entries,
-last `rusty-rdc`). Post-tag commits on `main` (`0635357`, `073a5c4` and docs)
-are not in the published 0.1.0 archive.
+audit at `fc08c41` found no mandatory adaptation; a fresh check on 2026-12-27
+(21:25–21:33 UTC) verified `main` at `b7be8850` with `addons.json` at 25
+entries, last `dockplay`, and `docs/addons.md` unchanged since `52ab3c6c`.
+Post-tag commits on `main` (`0635357`, `073a5c4`, `2f50c1d` and docs) are not
+in the published 0.1.0 archive; local `main` = `2f50c1d` is 3 commits ahead of
+`origin` (not pushed).
 
-Stage **C (Submission Ready)** is ready for the owner: all technical
-verification is complete (only version-to-version update from a second public
-release remains untested, with a local same-bytes simulation only), and the
-final PR title/body with real links and values is in `docs/ADDON_SUBMISSION.md`.
-The PR has **not been submitted yet**; the owner alone submits it to
-`gelenmedya/rustyfiles` via the GitHub web UI (only `addons.json`, one entry
-appended; re-fetch upstream `main` and rerun `scripts/prepare-addon-entry.ps1`
-if `addons.json` moved since `f93bce69`/`c34d2e7c`). Official listing requires
-maintainer acceptance; until then rustypad is an independent community project,
-not an official or approved add-on. Remaining manual/unverified items: full
+Stage **C (Submission Ready)** is complete for 0.1.0: PR
+[#7018](https://github.com/gelenmedya/rustyfiles/pull/7018) was merged by
+maintainer `gelenmedya` on 2026-12-27T21:05:44Z (merge commit `c4f5c954`,
+head `f7e915ac`, only `addons.json` +27/-0), and rustypad 0.1.0 is listed in
+upstream `addons.json` as a community add-on marked **experimental** (24th of
+25 entries at verified `b7be8850`, last `dockplay`; maintainer commit
+`471d0a4c` reformatted only whitespace and apostrophe escaping). `rustypad`
+remains an independent community project, not an official or approved add-on,
+and is not affiliated with or endorsed by the RustyFiles author.
+`docs/ADDON_SUBMISSION.md` is kept as the historical 0.1.0 PR record. Still
+untested: version-to-version update through a second public release (only a
+local same-bytes simulation exists). Remaining manual/unverified items: full
 interactive `test-addon-lifecycle.bat`, DPI 125/150%, physical Cyrillic/IME,
 forced GPU failure/old-Windows fallback, full appearance-control click-through
 and ARM64; binaries are not code-signed.
 
-Do not start 0.2.0 editor features (tabs, find/replace, etc.) until the owner
-finishes the catalog PR and the add-on is accepted and verified in RustyFiles.
+0.2.0 work may begin per owner instruction (planned, not implemented yet).
+First come the RustyFiles-style file dialogs (COM
+`IFileOpenDialog`/`IFileSaveDialog` so RustyFiles' own Open/Save picker is used
+when its per-user integration hook is enabled; 0.1.0 uses legacy `comdlg32`
+dialogs that the hook does not intercept) and the save safety requested by the
+maintainer (resolve symbolic links and update the link target instead of
+replacing the link; use `ReplaceFileW` for existing files to preserve
+permissions/ACLs/ADS/hidden attributes/creation time; regression tests), then
+the planned "Everyday comfort" features. For the next catalog update, change
+version, release URL, SHA-256 and size in the existing `rustypad` entry
+(replace, do not append), include a new VirusTotal scan link in the PR, use the
+`docs/addons.md` PR title style (e.g. "rustypad in the add-on list is 0.2.0")
+and rerun upstream catalog tests. Maintainer feedback: change the version,
+link, SHA-256 and size and put the new VirusTotal link in the pull request.
 
 The autonomous engineering system (**rustypad Agent Team V2**) is configured in
 the project and documented in `docs/AGENT_SYSTEM.md`; see also

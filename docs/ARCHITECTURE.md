@@ -22,7 +22,7 @@ src/
   lib.rs         Module exports and run()
   cli.rs         Startup arguments (--theme, --lang, --open, --, path)
   file_io.rs     Safe file reading/writing, encodings, fingerprints
-  file_dialog.rs Native Windows Open / Save As common dialogs (localized labels)
+  file_dialog.rs Native Windows Open / Save As dialogs (legacy comdlg32; COM IFileDialog planned for 0.2.0)
   document.rs    Document metadata, modified check, cursor helpers
   look.rs        look.json schema, hex colours, path resolution, watcher
   theme.rs       Appearance priority, semantic palettes, fonts, component theme
@@ -268,6 +268,28 @@ dialog titles and filter labels are localized by the app and passed into
 - Snapshots are the only place document text is stored on disk; they are never
   written to settings, logs, error messages, or the add-on folder.
 
+## File dialogs (`file_dialog.rs`)
+
+- Current 0.1.0 behavior: native common dialogs in-process on an STA thread with
+  owner HWND and localized titles/filters, implemented with the legacy
+  `GetOpenFileNameW`/`GetSaveFileNameW` (`comdlg32`).
+- RustyFiles' own Open/Save picker is **not a documented add-on API**: it is a
+  per-user (HKCU) COM hook (`rustyfiles_dialog.dll`) for `FileOpenDialog`/
+  `FileSaveDialog` (`IFileOpenDialog`/`IFileSaveDialog`) that forwards to
+  `rustyfiles.exe --pick <pipe>` (details in `docs/INTEGRATION.md` §3.1). The
+  hook does not intercept legacy `comdlg32` dialogs, so rustypad 0.1.0 shows the
+  standard Windows dialog.
+- Earlier note that `IFileDialog` was "blocked on dev Windows 11 build / before
+  creating a window" is likely a test-harness artifact (the picker opens in a
+  separate RustyFiles process) and is to be re-verified; it is no longer treated
+  as a hard blocker.
+- Planned 0.2.0 (not implemented): switch `file_dialog.rs` to COM
+  `IFileOpenDialog`/`IFileSaveDialog` (STA thread, owner HWND, localized
+  title/filter, initial name/folder, overwrite prompt; likely
+  `Win32_UI_Shell_Common` feature; no new dependencies). RustyFiles' picker then
+  appears when the user's RustyFiles integration hook is enabled, and the modern
+  Windows dialog otherwise.
+
 ## File safety (`file_io.rs`)
 
 Unchanged from the MVP foundation:
@@ -285,6 +307,27 @@ Unchanged from the MVP foundation:
    atomically; failures remove the temp file and leave the target untouched.
 3. UI save flow opens the conflict dialog for external modifications, deletions,
    or appeared files, and carries pending actions through save prompts.
+
+### Planned 0.2.0 save safety (maintainer request, not implemented)
+
+Current limits verified in a temp experiment: Windows rename replaces a
+symbolic link itself (the link target keeps old content) and loses hand-set
+permissions, NTFS ACLs/DACL, hidden attribute, ADS and creation time.
+External-change and read-only checks use `symlink_metadata` (the link, not its
+target); reading follows links.
+
+Planned design (no code yet): resolve the path (e.g. `fs::canonicalize`, which
+follows chains, returns a `\\?\` path and fails on dangling links, or handle
+APIs) while keeping the user-visible logical path for comparison/messages;
+verify `SaveExpectation`/read-only on the resolved target; for an existing file
+use `ReplaceFileW` (preserves DACL/ADS/hidden/creation time by default;
+destination must exist — error 2 otherwise; read-only target error 5; errors
+1175/1176/1177 need explicit handling; `REPLACEFILE_WRITE_THROUGH` is
+documented as unsupported) and keep the create-new path for absent files. Needs
+an explicit `Win32_Storage_FileSystem` feature in `Cargo.toml` (currently only
+transitive; no `Cargo.lock` change), a dangling-symlink policy, and regression
+tests (symlink target updated, permissions/ACL preserved, read-only, dangling
+link, external-change check on resolved target).
 
 ## UI (`app.rs`)
 
@@ -360,13 +403,21 @@ Unchanged from the MVP foundation:
 ## Known limits (0.1.0)
 
 - Single window/document; no tabs, find/replace, line numbers, or recent files
-  (frozen until the 0.1.0 add-on is accepted and listed in RustyFiles).
+  (0.1.0 is listed in RustyFiles; these are planned for 0.2.0, not implemented).
 - UTF-8 only; 16 MiB read cap; whole document in memory. Saves are not capped
   at 16 MiB (refusing Save could block saving an open document and risk loss;
   a streaming/raised-limit feature is separate).
 - Atomic replace does not preserve NTFS ACLs/ADS/hidden attributes/hard links
-  and may drop file-level EFS encryption; read-only targets are refused. EFS
-  detection is not implemented.
+  and may drop file-level EFS encryption; read-only targets are refused. It
+  also replaces a symbolic link itself instead of updating the link target
+  (read path follows links; external-change/read-only checks use link
+  metadata). EFS detection is not implemented. The maintainer-requested
+  symlink + `ReplaceFileW` fix with regression tests is planned for 0.2.0 and
+  not implemented (see "Planned 0.2.0 save safety" above).
+- Open/Save As use legacy `comdlg32` common dialogs, so RustyFiles' own
+  Open/Save picker (per-user COM `IFileDialog` hook, not an add-on API) is not
+  shown; COM `IFileOpenDialog`/`IFileSaveDialog` switch planned for 0.2.0 (see
+  "File dialogs" above).
 - Orphaned sibling save temp files (`.name.rustypad-<pid>-<attempt>.tmp`) can
   remain after a crash before rename; they may hold the newest bytes. They are
   left in place deliberately rather than auto-deleted, and are documented as a
@@ -388,18 +439,30 @@ Unchanged from the MVP foundation:
   lasts until the next start.
 - No code signing; unsigned binaries. Public release `v0.1.0` exists (built and
   attached by GitHub Actions from tag `v0.1.0` = `31ceda6`; post-tag commits on
-  `main` are not in the release archive); the catalog PR is prepared but not yet
-  submitted, and listing requires maintainer acceptance.
+  local `main` — `0635357`, `073a5c4`, `2f50c1d` and docs — are not in the
+  release archive; local `main` is 3 commits ahead of `origin`, not pushed).
+  `rustypad` 0.1.0 is listed in upstream `addons.json` as a community add-on
+  marked `experimental`: PR
+  [#7018](https://github.com/gelenmedya/rustyfiles/pull/7018) merged
+  2026-12-27T21:05:44Z (merge commit `c4f5c954`; maintainer commit `471d0a4c`
+  reformatted spacing/apostrophes only; 24th of 25 entries at verified `main`
+  `b7be8850`, last `dockplay`).
 - ARM64 not built/verified; only x64 packaged.
 - HyperGlass stays `Starting` while the window is hidden, minimised, or fully
   covered (rf-glass design); it starts once visible and falls back if it fails.
 - Upstream `rf-app` catalog tests passed with the final regenerated
   public-release entry at `f93bce69` and `c34d2e7c` (13/13 each,
-  `who_made_an_addon` 1/1 each; earlier 13/13 at `fc08c41`); upstream `main`
-  was still moving during verification. The tests are generic catalog/list/
-  search/logo/locale checks and do not assert rustypad-specific URL/SHA-256/
-  size (those come from release verification and `prepare-addon-entry.ps1`).
+  `who_made_an_addon` 1/1 each; earlier 13/13 at `fc08c41`); the entry was
+  merged via PR #7018 and upstream `main` at `b7be8850` now has 25 entries. The
+  tests are generic catalog/list/search/logo/locale checks and do not assert
+  rustypad-specific URL/SHA-256/size (those come from release verification and
+  `prepare-addon-entry.ps1`). For the next update, replace the existing entry
+  (the script currently appends) and rerun these tests.
 - Real version-to-version update through a second public release is untested
-  (only a local same-bytes 0.1.0→0.1.1 manifest simulation exists).
+  (only a local same-bytes 0.1.0→0.1.1 manifest simulation exists); planned to
+  test with the next release (0.2.0).
 - The RustyFiles contract has no generic add-on "open this selected file" API;
   Settings → File types can pass a path, but stores versioned absolute paths.
+  RustyFiles' own Open/Save picker is likewise not a documented add-on API (see
+  "File dialogs" above); its COM hook is available to apps using
+  `IFileOpenDialog`/`IFileSaveDialog`.

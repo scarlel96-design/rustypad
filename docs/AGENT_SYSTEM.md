@@ -569,10 +569,16 @@ CI/tag release and public HTTPS RustyFiles install verification.
   optional). At `073a5c4` fmt/clippy/test (115 passed) exit 0; script AST parse
   OK (18,472 B, UTF-8 BOM, 311 CRLF); `git diff --check` clean; reviewer delta
   review APPROVE (flagged only stale docs facts, fixed in the docs update).
-- **Still open:** owner submits the catalog PR via GitHub web UI
-  (`docs/ADDON_SUBMISSION.md`, prepared, not sent; re-fetch upstream `main` and
-  rerun the prepare script if `addons.json` moved since
-  `f93bce69`/`c34d2e7c`); official listing requires maintainer acceptance;
-  remaining manual checks (full interactive `test-addon-lifecycle.bat`, DPI
-  125/150%, physical Cyrillic/IME, forced GPU/old-Windows fallback, full
-  appearance-control click-through, second public release update, ARM64).
+- **Post-acceptance (2026-12-27/28):** PR #7018 merged by `gelenmedya` on
+  2026-12-27T21:05:44Z (merge commit `c4f5c954`); `rustypad` 0.1.0 is listed in
+  upstream `addons.json` as a community add-on marked experimental (24th of 25
+  entries at verified `main` `b7be8850`, last `dockplay`; maintainer commit
+  `471d0a4c` reformatted spacing/apostrophes only). `docs/ADDON_SUBMISSION.md`
+  is the historical 0.1.0 PR record. 0.2.0 work may begin per owner instruction
+  and is planned only: RustyFiles-style file dialogs (COM
+  `IFileOpenDialog`/`IFileSaveDialog`), maintainer-requested save safety
+  (symlink resolution, `ReplaceFileW`, regression tests), next catalog update
+  (replace the existing entry, new VirusTotal link, PR title style). Remaining
+  manual checks: full interactive `test-addon-lifecycle.bat`, DPI 125/150%,
+  physical Cyrillic/IME, forced GPU/old-Windows fallback, full
+  appearance-control click-through, second public release update, ARM64.

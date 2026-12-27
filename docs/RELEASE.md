@@ -15,20 +15,26 @@ the public repository.
   from a `vX.Y.Z` tag and attached to that tag's GitHub Release by
   `github-actions[bot]` with real SHA-256/size metadata. **Done for 0.1.0
   (2026-12-27):** clean-history public repo `thebefast6239/rustypad`
-  (`main` = tag `v0.1.0` = `31ceda6`), CI run `52125419364` success, Release
+  (`main` = tag `v0.1.0` = `31ceda6` at release time; local `main` later 3
+  commits ahead, not pushed), CI run `52125419364` success, Release
   run `52125424062` both jobs success, release `v0.1.0` published with 4 assets
   (ZIP 6,528,740 bytes, SHA-256
   `d1d6b8dc28574082d88cecdad8d28852695efd3dbfabc86da5bcf45d143880bd`).
 - **Stage C — Submission Ready**: install/Open/live look/Remove verified from
-  the public HTTPS release (version-to-version Update from a second public
-  release is still untested; only a local same-bytes simulation exists), final
-  catalog entry/patch generated from real CI metadata, upstream `cargo test -p
-  rf-app --lib addons_page --locked` passes with the final entry (13 passed at
-  `f93bce69` and `c34d2e7c`; earlier 13/13 at `fc08c41`), PR ready and upstream
-  `main` still moving. **Ready for owner:** the PR has **not been submitted
-  yet**; the owner re-fetches upstream `main`, reruns the prepare script if
-  `addons.json` moved, and submits via the GitHub web UI (see
-  `docs/ADDON_SUBMISSION.md`); listing requires maintainer acceptance.
+  the public HTTPS release, final catalog entry/patch generated from real CI
+  metadata, upstream `cargo test -p rf-app --lib addons_page --locked` passed
+  with the final entry (13 passed at `f93bce69` and `c34d2e7c`; earlier 13/13
+  at `fc08c41`), PR text prepared. **Complete / accepted for 0.1.0:** PR
+  [#7018](https://github.com/gelenmedya/rustyfiles/pull/7018) was merged by
+  maintainer `gelenmedya` on 2026-12-27T21:05:44Z (merge commit
+  `c4f5c9542496a844658bcefc757f35142ab2d3de`; only `addons.json`, +27/-0), and
+  `rustypad` 0.1.0 is listed in upstream `addons.json` as a community add-on
+  marked **experimental** (24th of 25 entries at verified `main` `b7be8850`,
+  last `dockplay`). Maintainer commit `471d0a4c` reformatted only whitespace
+  and apostrophe escaping; parsed JSON is identical. `docs/ADDON_SUBMISSION.md`
+  is kept as the historical 0.1.0 record. Version-to-version update from a
+  second public release is still untested (only a local same-bytes simulation
+  exists); 0.2.0 is planned, not implemented.
 
 Local builds and local simulations never count as official CI provenance.
 
@@ -340,8 +346,9 @@ provenance. Local mocked-`gh` scenarios, YAML/AST checks and the temp-dir
 bundle run remain valid local evidence, not a replacement for this run. The
 real-process recovery check (`test-recovery-e2e.bat`) passed 8/8 locally on
 2026-12-27 (see its section below). Post-release commits after `31ceda6`
-(script fixes `0635357`, `073a5c4` and docs) are on `main` but are **not** in
-the published 0.1.0 archive.
+(script fixes `0635357`, `073a5c4`, docs `2f50c1d` and later docs) are on local
+`main` (3 commits ahead of `origin`, not pushed) and are **not** in the
+published 0.1.0 archive.
 
 ## Preparing the catalog entry (from the public release)
 
@@ -376,7 +383,9 @@ generated `description`/`usage` paths) resolves the repository from
   tag screenshot URLs;
 - upstream `addons.json` is fetched, the entry is appended at the end, existing
   entries are verified unchanged, and a minimal unified patch (`dist\addons.patch`)
-  with only added lines is written along with `dist\addons.json.new`.
+  with only added lines is written along with `dist\addons.json.new` (this
+  append-only behavior was correct for the first 0.1.0 entry; it must be
+  extended with a replace-existing-entry mode before the next update).
 
 If any check fails, the script exits with an error and writes no catalog entry;
 never substitute local built hashes or fake URLs.
@@ -401,8 +410,10 @@ during catalog verification: `addons.json` at `f93bce69` (unchanged at
 entries, last `rusty-rdc` (new since the `fc08c41` audit: `mrpicker`,
 `rusty-rdc`); the patch appends `rustypad` after `rusty-rdc`; `git apply
 --check` + `git apply` in temp clones exit 0 at both commits and produce a file
-byte-identical to `dist\addons.json.new`, with all old 23 entries unchanged. If
-upstream `main` moves before the PR, rerun this script and use the fresh patch.
+byte-identical to `dist\addons.json.new`, with all old 23 entries unchanged.
+That patch was merged as PR #7018 (2026-12-27T21:05:44Z; entry reformatted
+only in `471d0a4c`); for the next version the script needs the replace-entry
+mode described above.
 The files in `docs/addons-entry.template.json` /
 `docs/upstream-addons.patch.template` are kept only because `addon-check.ps1`
 requires them; they are historical placeholders, not submittable (see
@@ -412,6 +423,38 @@ requires them; they are historical placeholders, not submittable (see
 `dist\rustypad-0.1.0-x64.zip`/`.sha256` matching the CI hash/size; copying the
 public release assets into gitignored `dist\` makes that optional local report
 show PASS (the local-build ZIP differs and remains local only).
+
+PR #7018 carried this generated entry and was merged by `gelenmedya` on
+2026-12-27T21:05:44Z (merge commit `c4f5c954`); rustypad 0.1.0 is listed as
+experimental (24th of 25 entries at verified `main` `b7be8850`, last
+`dockplay`). Maintainer commit `471d0a4c` reformatted the entry's whitespace and
+apostrophes only (semantic JSON identical).
+
+## Updating the listed add-on for a new version (e.g. 0.2.0; not done yet)
+
+1. Bump the version in `Cargo.toml`, commit on `main` (owner pushes — agents
+   never push), tag `vX.Y.Z`, and let the tag-triggered `release.yml` build and
+   publish the new ZIP/assets as `github-actions[bot]` (never upload by hand;
+   never full-rerun the workflow after publishing; keep `v0.1.0` immutable).
+2. Run `scripts\prepare-addon-entry.ps1` against the new public release.
+   **Current script limitation:** it **appends** a new `rustypad` entry and must
+   first be updated with a replace-existing-entry mode; the catalog already
+   contains `rustypad`, so appending would create a duplicate. Rerun against
+   the current upstream `main` (it moves fast).
+3. The PR must change only `addons.json` and **replace** the existing `rustypad`
+   entry in place: new `version`, release URL, SHA-256 and size. Include a
+   **new VirusTotal scan link** for the new ZIP in the PR (maintainer request;
+   `docs/addons.md` requires source review + CI ZIP SHA-256 + VirusTotal scan
+   before an update). Use the PR title style from `docs/addons.md` (example:
+   "rustypad in the add-on list is 0.2.0").
+4. Rerun `cargo test -p rf-app --lib addons_page --locked` (and
+   `who_made_an_addon`) in a separate clone with the updated entry; check
+   `git apply --check`/`git apply` in a temp clone.
+5. Maintainer feedback for the next version: "change the version, link, SHA-256
+   and size in the entry and put the new VirusTotal link in the pull request."
+6. After the new release is public, verify a **real version-to-version update**
+   from 0.1.0 in an isolated stand (`test-addon.bat` / lifecycle check) — still
+   untested until then.
 
 ## Testing the public release
 
@@ -463,10 +506,9 @@ show PASS (the local-build ZIP differs and remains local only).
     release (only the earlier local same-bytes 0.1.0→0.1.1 manifest simulation);
     the full interactive `test-addon-lifecycle.bat` remains owner-manual.
 - Catalog test: in a separate clone of RustyFiles with the final entry applied
-  to `addons.json`, run `cargo test -p rf-app --lib addons_page`. Result must be
-  recorded in `docs/ADDON_SUBMISSION.md` before opening the PR. **Verified
-  2026-12-27 with the FINAL regenerated artifacts** at upstream
-  `f93bce69c831abe3babf22aa9fc613f9701aeb69` and
+  to `addons.json`, run `cargo test -p rf-app --lib addons_page`. **Verified
+  2026-12-27 before the merge with the FINAL regenerated artifacts** at
+  upstream `f93bce69c831abe3babf22aa9fc613f9701aeb69` and
   `c34d2e7cd7660bb8c5479c327942f16b53989e3c` (temp shallow clones,
   `dist\addons.patch` applied: only `addons.json` changed, bytes =
   `dist\addons.json.new`; 23 existing entries unchanged, 24 total): `cargo test
@@ -477,7 +519,8 @@ show PASS (the local-build ZIP differs and remains local only).
   clones deleted. Earlier at `fc08c41` with the previous wording revision:
   13/13 (2879 filtered out; historical). These tests are generic catalog/list/
   search/logo/locale checks and do not assert rustypad-specific URL/SHA-256/
-  size. Upstream `main` is still moving — re-check before the PR.
+  size. PR #7018 was merged 2026-12-27T21:05:44Z; for the next update rerun
+  these tests with the updated entry before opening the PR.
 
 ## Local lifecycle check (`test-addon-lifecycle.bat`)
 
@@ -569,7 +612,8 @@ preservation locally, not a real release-to-release upgrade. The public HTTPS
 install/Open/live look/Remove + recovery check was verified on 2026-12-27 (see
 "Testing the public release" above); a real version-to-version update through a
 second public release is still untested, and this full interactive owner-click
-flow has not been run end to end yet.
+flow has not been run end to end yet. The 0.2.0 release (not implemented yet) is
+the planned first real version-to-version update test.
 
 ## Local real-process recovery check (`test-recovery-e2e.bat`)
 

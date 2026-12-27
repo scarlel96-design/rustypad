@@ -27,13 +27,45 @@ publication questions. Read `docs/RELEASE.md`, `docs/PROJECT_STATUS.md`,
   `d1d6b8dc28574082d88cecdad8d28852695efd3dbfabc86da5bcf45d143880bd`).
 - **Submission Ready (Stage C)** — public HTTPS install/open/live look/remove
   verified, final `addons.json` entry/patch from real CI metadata, upstream
-  `cargo test -p rf-app --lib addons_page --locked` passes with final entry
-  (13/13 at `f93bce69` and `c34d2e7c`; earlier 13/13 at `fc08c41`), PR ready,
-  upstream `main` still moving. **Ready for owner:** PR has **not been
-  submitted yet**; the owner re-fetches upstream `main`, reruns the prepare
-  script if `addons.json` moved, and submits via the GitHub web UI.
-  Version-to-version update from a second public release remains untested
-  (local same-bytes simulation only); listing requires maintainer acceptance.
+  `cargo test -p rf-app --lib addons_page --locked` passed with final entry
+  (13/13 at `f93bce69` and `c34d2e7c`; earlier 13/13 at `fc08c41`). **Complete
+  / accepted for 0.1.0:** PR
+  [#7018](https://github.com/gelenmedya/rustyfiles/pull/7018) merged by
+  `gelenmedya` on 2026-12-27T21:05:44Z (merge commit `c4f5c954`; head
+  `f7e915ac`; only `addons.json`, +27/-0); `rustypad` 0.1.0 is listed in
+  upstream `addons.json` as a community add-on marked **experimental** (24th of
+  25 entries at verified `main` `b7be8850`, last `dockplay`). Maintainer
+  commit `471d0a4c` reformatted only whitespace (6→2 spaces) and apostrophe
+  escaping; parsed JSON identical. `docs/ADDON_SUBMISSION.md` is now the
+  historical 0.1.0 record. Version-to-version update from a second public
+  release remains untested (local same-bytes simulation only); 0.2.0 is
+  planned, not implemented.
+
+## Updating the listed add-on for a new version (e.g. 0.2.0; not implemented)
+
+- Bump version in `Cargo.toml`, commit on `main` (owner pushes), tag `vX.Y.Z`,
+  let tag-triggered `release.yml` build/publish the new ZIP/assets (never
+  upload by hand; never full-rerun after publish; keep `v0.1.0` immutable).
+- **Replace** the existing `rustypad` entry in `addons.json` in place: new
+  `version`, release URL, SHA-256 and size — do not append a duplicate.
+  `scripts/prepare-addon-entry.ps1` currently **appends** and needs an
+  update/replace-existing-entry mode before the next catalog update; rerun it
+  against current upstream `main` (moves fast).
+- Include a **new VirusTotal scan link** for the new ZIP in the PR
+  (maintainer: "change the version, link, SHA-256 and size in the entry and
+  put the new VirusTotal link in the pull request"; `docs/addons.md` lines
+  36–38 require source review + CI ZIP SHA-256 + VirusTotal scan before an
+  update).
+- PR title style per `docs/addons.md` (~line 166): "rustypad in the add-on
+  list is 0.2.0". Change only `addons.json` in the PR.
+- Rerun `cargo test -p rf-app --lib addons_page --locked` (+
+  `who_made_an_addon`) in a separate clone with the updated entry; verify
+  `git apply --check`/`git apply`.
+- After the new release is public, verify a real 0.1.0→new version update in
+  an isolated stand (still untested). Maintainer feedback also requests save
+  safety in the next release (resolve symlinks, `ReplaceFileW` to preserve
+  permissions, regression tests); RustyFiles-style file dialogs (COM
+  `IFileDialog`) are also a known 0.1.0 gap. Both are planned 0.2.0 work.
 
 Never use a local build hash/size or simulation as official CI provenance.
 
@@ -146,10 +178,15 @@ Never use a local build hash/size or simulation as official CI provenance.
   `addons.json` at `f93bce69c831abe3babf22aa9fc613f9701aeb69` and unchanged at
   `c34d2e7cd7660bb8c5479c327942f16b53989e3c` is 23 entries, 87,291 B, SHA-256
   `7f206557a68f923ef120d23504b9e3f471639640fa93ce953735426fb2d8c639`, last
-  `rusty-rdc` (new since `fc08c41`: `mrpicker`, `rusty-rdc`) → patch appends
-  `rustypad` after `rusty-rdc`; `git apply --check` + `git apply` in temp clones
-  exit 0 at both commits, result byte-identical to `dist\addons.json.new`, old
-  23 entries unchanged. Rerun the script if upstream `main` moves before the PR.
+  `rusty-rdc` → patch appends `rustypad` after `rusty-rdc`; `git apply
+  --check` + `git apply` in temp clones exit 0 at both commits, result
+  byte-identical to `dist\addons.json.new`, old 23 entries unchanged. The patch
+  was merged as PR #7018 (merge `c4f5c954`, 2026-12-27T21:05:44Z); maintainer
+  commit `471d0a4c` reformatted spacing/apostrophes only; verified upstream
+  `addons.json` at `b7be8850` has 25 entries (`rustypad` 24th, last
+  `dockplay`). For the next version the script needs a replace-existing-entry
+  mode (currently append-only) and must be rerun against current upstream
+  `main`.
 - Catalog entry fields: `id`, `name`, `version`, `license`, `by`, `author`,
   `experimental`, `source`, `files.x64` {`url`,`sha256`,`size`}, optional
   `uninstall` only if needed, `icon` (HTTPS PNG/ICO/SVG), `summary`,
@@ -161,8 +198,8 @@ Never use a local build hash/size or simulation as official CI provenance.
   are historical/illustrative placeholders only, kept because `addon-check.ps1`
   requires the files; not submittable (patch template no longer applies to
   current upstream `main`).
-- Upstream catalog test before PR: in a separate RustyFiles copy with final
-  entry in `addons.json`, run `cargo test -p rf-app --lib addons_page --locked`.
+- Upstream catalog test: in a separate RustyFiles copy with the final entry in
+  `addons.json`, run `cargo test -p rf-app --lib addons_page --locked`.
   With the FINAL regenerated entry/artifacts at `f93bce69` and `c34d2e7c`
   (temp shallow clones, only `addons.json` changed, 23 existing entries
   unchanged/24 total): **13 passed, 0 failed, 0 ignored** at both (2889 filtered
@@ -170,7 +207,8 @@ Never use a local build hash/size or simulation as official CI provenance.
   `who_made_an_addon` 1 passed at both; only pre-existing upstream warnings.
   Earlier at `fc08c41` with previous wording: 13/13 (2879 filtered out;
   historical). Generic catalog/list/search/logo/locale tests; they do not assert
-  rustypad-specific URL/SHA-256/size.
+  rustypad-specific URL/SHA-256/size. PR #7018 merged afterwards; rerun these
+  tests with the updated entry for the next version.
 - Verification status: locally validated (PyYAML parse of both workflows;
   structural checks; PS 5.1 + pwsh AST of all embedded run blocks; temp-dir
   metadata/bundle step with real local package + negative cases; local bundle
@@ -184,8 +222,9 @@ Never use a local build hash/size or simulation as official CI provenance.
   `github-actions[bot]` with 4 assets (ZIP, `.sha256`, `rustypad-256.png`,
   `release-metadata.json`). The earlier publish draft-URL check bug was fixed
   (`3d5cb91`) and confirmed live. Old pre-clean runs (`52118822362`/
-  `52118855807`) are historical only, not provenance. Post-tag commits on
-  `main` (`0635357`, `073a5c4` and docs) are not in the 0.1.0 archive.
+  `52118855807`) are historical only, not provenance. Post-tag local commits on
+  `main` (`0635357`, `073a5c4`, `2f50c1d` and later docs) are not in the 0.1.0
+  archive; local `main` = `2f50c1d` is 3 commits ahead of `origin` (not pushed).
   Controls at `073a5c4`: fmt/clippy/tests (115 passed) exit 0; script PS 5.1 +
   pwsh 7.7.1 AST parse OK (18,472 B, UTF-8 BOM, 311 CRLF); `git diff --check`
   clean; reviewer delta review APPROVE (only stale docs facts flagged).
@@ -247,22 +286,21 @@ and owner control are also required. Never claim binaries are code-signed.
 - `cargo audit` (pinned cargo-audit 0.23.0): no known vulnerabilities; two
   unmaintained transitive crate warnings (`paste 1.0.15`, `ttf-parser 0.25.1`)
   with no fixed versions; do not auto-upgrade the whole dependency tree.
-- Upstream fresh audit 2026-12-27 ~15:40 UTC: RustyFiles `main`
-  `fc08c41c8be38840b4b6d126bbd736be5b518769` (577 commits ahead of `11c2033`,
-  627 ahead of pinned `d8a815d`). `docs/addons.md` `52ab3c6c` adds optional
-  `locales` (rules 1–7 unchanged); `addons.json` at `fc08c41` 21 entries, last
-  `obriva`; no add-on contract change (launch args/`RUSTYFILES_LOOK`, Remove
-  `TerminateProcess(handle, 1)`, generic Update still does not stop a running
-  old process — `install_blocking` only special-cases
-  hyperdrive/hyperdownload/hypersnip; `look.json` v1 unchanged); `rf-gpui` pin
-  unchanged; `crates/rf-glass/src/engine.rs` changed +63/-7 since `11c2033`
-  (no public API change; keep pin `d8a815d`); latest stable `v1.3.4`, latest
-  prerelease `v1.3.5-beta.2`. No mandatory adaptation for rustypad 0.1.0; no
-  dependency update. Catalog follow-up same day: upstream `main` advanced to
-  `f93bce69` then `c34d2e7c` (10 changed non-catalog `rf-*` files). `addons.json` unchanged between them
-  (23 entries, 87,291 B, SHA-256
-  `7f206557a68f923ef120d23504b9e3f471639640fa93ce953735426fb2d8c639`, last
-  `rusty-rdc`); catalog tests 13/13 at `f93bce69` and `c34d2e7c` (+1/1
-  `who_made_an_addon` each; earlier 13/13 at `fc08c41`); no full upstream
-  re-audit after `fc08c41` — re-check `main` before the PR. See
-  `docs/UPSTREAM_TRACKING.md`.
+- Upstream fresh check 2026-12-27 (21:25–21:33 UTC; previous full audit
+  ~15:40 UTC): RustyFiles `main`
+  `b7be8850e69ed6e1def58d20178dfd16e7b3a38d` (2026-12-27T21:26:12Z; 187 commits
+  ahead of `fc08c41`), `addons.json` **25 entries**, `rustypad` 24th (0.1.0,
+  community, experimental), last `dockplay`; `docs/addons.md` unchanged since
+  `52ab3c6c` (optional `locales`; rules 1–7 unchanged; VirusTotal requirement
+  lines 36–38; PR title style ~line 166 "MyAddon in the add-on list is 0.2.0");
+  contract paths unchanged (`addons_page.rs` only a 3-line hypersnip
+  settings-search fix; launch args/`RUSTYFILES_LOOK` only, no dialog env
+  var/API); `rf-gpui` pin unchanged; `rf-glass` engine.rs +63/-7 since
+  `11c2033` (no public API change; keep pin `d8a815d`); releases unchanged
+  (`v1.3.4` stable, `v1.3.5-beta.2` prerelease; workspace `1.3.5-beta.2`);
+  installed main RustyFiles observed as `1.3.5-nightly.20261227.ga6a400d`
+  (isolated test copy `20261225.g71619f2`). No mandatory adaptation for 0.1.0;
+  no dependency update. See `docs/UPSTREAM_TRACKING.md` and
+  `docs/INTEGRATION.md` §3.1 (RustyFiles picker via per-user COM
+  `IFileOpenDialog`/`IFileSaveDialog`; 0.1.0 legacy `comdlg32` is not
+  intercepted; planned 0.2.0 switch).

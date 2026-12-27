@@ -111,8 +111,10 @@ cargo build --release --locked
 - Recovery writes serialise and write the whole document JSON synchronously on
   the UI thread every ≤2 s while typing/paused (large 16 MiB documents may
   jank; not benchmarked).
-- Single window/document; tabs/find-replace/line numbers are frozen until
-  add-on readiness completes.
+- Single window/document; 0.1.0 is listed in RustyFiles (experimental, PR
+  #7018 merged 2026-12-27). Planned 0.2.0 items (RustyFiles-style COM file
+  dialogs, save safety, tabs/find-replace/line numbers) are not implemented
+  yet.
 - Windows DPI 125/150%, physical Cyrillic/IME and real drag/snap remain manual
   checklist items unless explicitly verified.
 - Local GPUI renderer patch is required for HyperGlass on official GPUI 0.3.0;
