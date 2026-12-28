@@ -28,6 +28,19 @@ fingerprint hardening applied in `src/file_io.rs`) and the final delta
 re-review was confirmed before the local commit. No broader approval verdict is
 claimed.
 
+### Changed — New application icon and RustyFiles title-bar file icon
+
+- The application icon is now the dark document with an ember lightning bolt
+  from the supplied `rustypad.svg` (`assets/icon.svg`); regenerated
+  `assets/icon-64.png`, `icon-128.png`, `icon-256.png`, `assets/rustypad.ico`
+  and `assets/windows/rustypad.ico`. `scripts/generate-icon.ps1` now renders
+  the PNG/ICO frames from `assets/icon.svg` with Inkscape (path via
+  `INKSCAPE_EXE` if not in a standard location).
+- The title-bar brand mark now uses the official RustyFiles default file icon
+  `file.svg` (`assets/icons/file.svg`, loaded as `icons/file.svg`) instead of
+  the removed old `assets/icons/brand-mark.svg`; it follows the semantic accent
+  colour in every theme.
+
 ### Added — Modern COM file dialogs and the optional RustyFiles picker
 
 - Open and Save As use the Windows COM `IFileOpenDialog`/`IFileSaveDialog`
@@ -223,8 +236,8 @@ claimed.
   symlink-capable run before release.
 - `test-recovery-e2e.bat` passed 8/8 (`E2E_RECOVERY_OK`).
 - `package.bat` local build passed: `dist\rustypad-0.1.1-x64.zip`
-  **6,550,352 bytes**, SHA-256
-  `fa8bc3601cbf98a7a1c5030e499370cdc68121d6a7f37f1fa58c7707a835ab78`
+  **6,578,834 bytes**, SHA-256
+  `9f7fd00a19bc7f754f6b3b8665871f661b58e8b6640f9b07318cc691f8151529`
   (`origin: local-build`; **local-only**, not official/public release values and
   must not be placed in the catalog). `addon-check.bat` reports Stage A PASS;
   Stages B/C remain `[----]` because `dist\release-metadata.json` and a

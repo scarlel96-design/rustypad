@@ -584,8 +584,8 @@ Settings menu after a local override. rustypad never writes `look.json`.
 
 - Official 0.1.0 package name: `rustypad-0.1.0-x64.zip`; current repository
   version is 0.1.1, so `package.bat` produces `rustypad-0.1.1-x64.zip` (local
-  build 6,550,352 bytes, SHA-256
-  `fa8bc3601cbf98a7a1c5030e499370cdc68121d6a7f37f1fa58c7707a835ab78`,
+  build 6,578,834 bytes, SHA-256
+  `9f7fd00a19bc7f754f6b3b8665871f661b58e8b6640f9b07318cc691f8151529`,
   `origin: local-build`; local-only, never catalog values). ZIP root contains
   `rustypad.exe`, `README.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md`.
 - Local `scripts/package.ps1` builds the same ZIP for testing and writes

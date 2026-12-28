@@ -124,8 +124,8 @@ Add-on Ready (this stage):
   (symlink tests should execute there; not yet observed); tag `v0.1.1`; GitHub
   Actions release; public update verification; catalog PR with VirusTotal link;
   owner manual checks. The local package
-  `dist\rustypad-0.1.1-x64.zip` (6,550,352 bytes, SHA-256
-  `fa8bc360...835ab78`) is a local build, not catalog provenance.
+  `dist\rustypad-0.1.1-x64.zip` (6,578,834 bytes, SHA-256
+  `9f7fd00a...8151529`) is a local build, not catalog provenance.
 
 ## 0.2.0 — Everyday comfort (planned only; not implemented)
 

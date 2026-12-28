@@ -1,452 +1,223 @@
+<div align="center">
+
+<img src="assets/icon-256.png" alt="rustypad icon" width="120">
+
 # rustypad
 
 **Lightweight. Native. Simple.**
 
-rustypad is a free, open-source plain-text editor for Windows, designed as an
-independent **community add-on for [RustyFiles](https://github.com/gelenmedya/rustyfiles)**.
-It starts quickly, keeps its interface out of the way, follows RustyFiles' look
-live, and treats every document as something worth protecting.
+A small, native plain-text editor for Windows, built in Rust with GPUI as an independent community add-on for [RustyFiles](https://github.com/gelenmedya/rustyfiles). Fast to open, quiet on screen, follows RustyFiles' look live, and protects every document.
 
-rustypad is an independent MIT project. It is not a RustyFiles fork, is not an
-official or approved RustyFiles add-on, and is not affiliated with or endorsed by
-the RustyFiles author. Public release `v0.1.0` is built by GitHub Actions, and
-rustypad 0.1.0 is listed in the RustyFiles add-on catalog as a community add-on
-marked **experimental** (catalog PR merged 2026-12-27; every new community add-on
-starts experimental).
+[![CI](https://github.com/thebefast6239/rustypad/actions/workflows/ci.yml/badge.svg)](https://github.com/thebefast6239/rustypad/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/thebefast6239/rustypad?color=ff7a00)](https://github.com/thebefast6239/rustypad/releases/latest)
+[![Rust](https://img.shields.io/badge/Rust-2024-dea584?logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![GPUI](https://img.shields.io/badge/UI-GPUI-c4642d)](https://www.gpui.rs/)
+[![RustyFiles add-on](https://img.shields.io/badge/RustyFiles-add--on-ff7a00)](https://github.com/gelenmedya/rustyfiles)
+[![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-3b3b3b)](#install)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2ea043)](LICENSE)
 
-The current repository version is **0.1.1 — Fixes and integration**, a release
-candidate committed locally on `main` (base commit `50229b4` plus local 0.1.1
-review/release commits). Local `main` is ahead of `origin/main` (`31ceda6`, the
-`v0.1.0` release commit) by the post-0.1.0 local commits; nothing is pushed,
-tagged, published or catalogued, and no 0.1.1 catalog entry exists. It contains
-the COM file dialogs with the optional RustyFiles picker and safer saves
-through symbolic links/junctions with `ReplaceFileW`; see "What is new in
-0.1.1" below.
+[What's new](#whats-new) · [Install](#install) · [Features](#features) · [Appearance](#appearance) · [Safe files](#safe-files) · [RustyFiles](#rustyfiles-integration) · [Build](#build-from-source) · [Tests](#tests-and-verification) · [Limitations](#limitations) · [Docs](#documentation)
 
-![rustypad in light theme](docs/screenshots/rustypad-light.png)
+<a href="docs/screenshots/rustypad-and-rustyfiles.png"><img src="docs/screenshots/rustypad-and-rustyfiles.png" alt="RustyFiles and rustypad side by side with the same dark HyperGlass look" width="900"></a><br>
+<sub>RustyFiles and rustypad side by side, sharing the same dark HyperGlass look. <i>0.1.0, Windows 11.</i></sub>
 
-![rustypad in dark theme](docs/screenshots/rustypad-dark.png)
+</div>
 
-![rustypad in Black theme](docs/screenshots/rustypad-black.png)
+> [!NOTE]
+> rustypad is an independent MIT project. It is not a RustyFiles fork and is not affiliated with or endorsed by the RustyFiles author. It is listed in the RustyFiles add-on catalog as a community add-on marked **experimental** (0.1.0; every new community add-on starts experimental). The binaries are not code-signed.
 
-![rustypad with HyperGlass over a colourful window](docs/screenshots/rustypad-glass.png)
+> [!WARNING]
+> **Current status: 0.1.1 release candidate, not published yet.** The repository version is **0.1.1 — Fixes and integration**, committed locally on `main` on top of public release 0.1.0; nothing is pushed, tagged, published or in the catalog yet. Public release [`v0.1.0`](https://github.com/thebefast6239/rustypad/releases/tag/v0.1.0) remains the latest published build. See [What's new](#whats-new) and [Tests and verification](#tests-and-verification).
 
-![RustyFiles and rustypad side by side with the same dark HyperGlass look](docs/screenshots/rustypad-and-rustyfiles.png)
+## What's new
 
-## Why rustypad
+| Version | |
+|---|---|
+| **0.1.1** *(candidate)* | Modern COM file dialogs and optional RustyFiles Open/Save picker; symlink/junction-safe saving with `ReplaceFileW` metadata preservation; retarget conflicts; localized link-loop and dialog errors; no environment mutation; new app icon and RustyFiles file icon in the title bar |
+| **0.1.0** | First public release: native GPUI editor, RustyFiles `look.json` live following, Solid/Mica/Mica Alt/Acrylic/HyperGlass materials, English/Russian, safe UTF-8 editing and local recovery. Listed in the RustyFiles add-on catalog |
 
-- **Native and small.** Built in Rust with GPUI; no Electron, Chromium, WebView,
-  ads, telemetry, accounts, or background network calls.
-- **Follows RustyFiles.** Reads `look.json` at startup, watches it while running,
-  and applies the theme, semantic palette, accent, interface font, text size,
-  language, window material and HyperGlass values live without touching the open
-  document, undo history, selection, or cursor.
-- **Real window materials.** Solid, Mica, Mica Alt and Acrylic use Windows DWM
-  backdrops; HyperGlass uses RustyFiles' own `rf-glass` engine as a pinned git
-  dependency, with Acrylic/Solid fallbacks when a material is unavailable.
-- **Safe with files.** Refuses binary data, UTF-16/UTF-32 files, invalid UTF-8,
-  and oversized files instead of guessing. Saves are atomic and check whether
-  the file changed in another program before replacing it. Saving through a
-  symbolic link or junction updates the linked file itself (the link is never
-  replaced), and existing Windows files are replaced with `ReplaceFileW` so
-  creation time, permissions (DACL), hidden/system attributes and alternate data
-  streams survive where Windows supports it.
-- **Protects unsaved work.** Local recovery snapshots keep unsaved text if
-  RustyFiles ends the process during an update or removal, and offer it on the
-  next start in a new unsaved document. Restore writes and flushes the restored
-  document's own snapshot before releasing the old one, so a forced kill even
-  right after Restore keeps the text; multiple rustypad processes share the
-  folder safely (each snapshot is removed only by exact identity, never
-  folder-wide), and write or cleanup failures are shown in the status bar,
-  unsaved prompt and recovery dialog instead of being ignored.
-- **Careful with text.** Handles Cyrillic, other Unicode, emoji, UTF-8 with or
-  without BOM, and both CRLF and LF line endings.
-- **English and Russian.** Interface localization switches live with RustyFiles'
-  language; English is the fallback for unsupported languages.
+### 0.1.1 — Fixes and integration
 
-## Implemented in 0.1.0 (foundation; kept in 0.1.1)
+This candidate addresses the feedback from the RustyFiles maintainer after 0.1.0 and the findings of two independent review rounds:
 
-- New document, Open, Save, Save As, Exit; single window / single document.
-- Editing with selection, clipboard Copy / Cut / Paste, Select All, Undo / Redo.
-- Unsaved-change marker, prompts, external-change detection (Cancel / Reload
-  from Disk / Overwrite Anyway), read-only protection, error dialogs, 16 MB cap.
-- Follow RustyFiles (default), or an explicit local theme override: System,
-  Light, Dark, or opaque pure Black; Settings → Follow RustyFiles returns to
-  full inheritance. Old 0.1.0 settings never block synchronization.
-- `look.json` support for all fields from the official contract: `version`,
-  `theme`, `theme_setting`, `language`, `accent`, `font`, `text_percent`,
-  `material`, `glass` (`frost`, `tint`, `refraction`, `saturation`, `surface`),
-  and all semantic `colors` with `#RRGGBB` / `#RRGGBBAA` alpha handling.
-- Live synchronization with 500 ms polling of the small file; corrupt, empty,
-  missing, temporary and future-version files keep the last valid look.
-- Text scaling for 87 / 93 / 100 / 112 / 125% with dynamic label measurement so
-  menus and dialogs fit; DPI is handled in logical pixels by GPUI.
-- Window materials: Solid, Mica, Mica Alt, Acrylic, HyperGlass; inactive/active
-  resizing and switching work without restarting.
-- Interface localization: English and Russian; document text is never translated.
-- CLI: `--theme system|light|dark|black`, `--lang <code|system>`, `--open <path>`,
-  `--`, optional file path, spaces/Unicode/Cyrillic paths; unknown flags are
-  ignored quietly.
-- Local recovery snapshots of unsaved text in `%LOCALAPPDATA%\rustypad\recovery`:
-  atomic `.json.tmp` writes, ~900 ms debounce after typing stops plus a 2 s
-  maximum interval during continuous typing, synchronous `sync_all` flush
-  before every unsaved prompt, restore handoff that writes and flushes the new
-  snapshot before removing the offered source, dead-process detection,
-  record-identity-checked cleanup only (multiple processes share the folder
-  safely), startup salvage of complete dead-owner temp files, and visible
-  danger warnings for write/cleanup failures.
-- Settings in `%APPDATA%\rustypad\settings.json`; recovery in
-  `%LOCALAPPDATA%\rustypad\recovery`; never inside the versioned add-on folder.
-- Owner scripts: `setup.bat`, `run.bat`, `check.bat`, `build.bat`,
-  `package.bat`, `test-addon.bat`, `test-addon-lifecycle.bat`,
-  `test-recovery-e2e.bat`, `addon-check.bat`. `cargo-audit` is pinned to
-  0.23.0 in CI and the local scripts.
-- GitHub Actions CI, and a two-job tag-driven `release.yml` (tag must be on
-  `main`; `build` is read-only, `publish` is the only job with
-  `contents: write`) that runs fmt/check/clippy/tests/audit (pinned
-  `cargo-audit` 0.23.0), builds and verifies `rustypad-<version>-x64.zip`
-  (`rustypad-0.1.0-x64.zip` for the 0.1.0 release; `rustypad-0.1.1-x64.zip`
-  when tag `v0.1.1` is pushed), checks `Cargo.lock` unchanged, and uploads a
-  5-file bundle artifact. The publish job
-  verifies the bundle locally without a token, creates and verifies a draft,
-  publishes it, and re-verifies the four release assets (ZIP, `.sha256`,
-  `rustypad-256.png`, `release-metadata.json`) as `github-actions[bot]`;
-  publishing is idempotent for a matching release and fails closed on
-  mismatches. A full rerun after publishing rebuilds the ZIP with a new hash
-  and fails closed; tags and published releases are never deleted.
-- 0.1.0 release tests (historical, 2026-12-27): **115 passed** (75 unit + 18
-  `file_io` + 16 `recovery` integration + 6 `startup`); the current 0.1.1
-  candidate reports **138 passed** by `cargo test`, of which **127 tests
-  actually executed** (81 unit + 24 `file_io` + 16 `recovery` + 6 `startup`)
-  and 11 file-symlink test bodies skipped locally — see the 0.1.1 Checks
-  section below. `test-recovery-e2e.bat` passed 8/8 locally (`E2E_RECOVERY_OK`, real
-  window messages, isolated temp config). On 2026-12-27 the clean-history
-  public repository passed **CI** (run `52125419364`) and the two-job release
-  workflow (run `52125424062`), publishing `v0.1.0` with 4 assets built by
-  GitHub Actions (the earlier draft-asset URL check bug was fixed and confirmed
-  live; see [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)).
-
-See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) for verified results and
-remaining work, and [docs/ADDON_COMPLIANCE.md](docs/ADDON_COMPLIANCE.md) for the
-requirement-by-requirement audit.
-
-For development inside OpenCode Desktop, the project includes the rustypad
-Agent Team configuration (`opencode.jsonc`, `.opencode/agents/`,
-`.opencode/commands/`, `.opencode/skills/`): the `orchestrator` primary agent
-leads nine specialists under Upstream-First, API-verification and quality-gate
-rules. See [docs/AGENT_SYSTEM.md](docs/AGENT_SYSTEM.md) for the architecture.
-Owner-only Russian guides are kept locally and ignored by Git; they are not
-part of the public repository.
-
-## What is new in 0.1.1 — Fixes and integration (release candidate committed locally, not published yet)
-
-This is the current repository version (`Cargo.toml`, `Cargo.lock` root and the
-Windows `VERSIONINFO` are 0.1.1) on top of the local commit `50229b4` ("use COM
-file dialogs and preserve file metadata on save") plus local 0.1.1 review/release
-commits. It is a committed local release candidate: local `main` is ahead of
-`origin/main` (`31ceda6`, `v0.1.0`) by the post-0.1.0 local commits; nothing is
-pushed, tagged, published or catalogued, and the catalog still lists 0.1.0. It
-fixes the 0.1.0 gaps reported by the RustyFiles maintainer and users.
-
-Review history: round 1 (base commit `50229b4`) was **APPROVE WITH FIXES** (no
-BLOCKER/HIGH): MEDIUM retarget-to-missing-target bug and MEDIUM stale
-0.1.0/0.2.0 version/docs, plus LOW/NIT items; those fixes are in this
-candidate. Round 2 (full v0.1.1 candidate) was **APPROVE WITH FIXES** (no
-BLOCKER/HIGH): documentation/wording findings plus optional LOW
-fingerprint-consistency hardening; all findings were addressed (docs corrected;
-single-resolution fingerprint hardening in `src/file_io.rs`) and the final
-delta re-review was confirmed before the local commit. No broader approval
-verdict is claimed.
-
-- **Modern file dialogs and the RustyFiles picker.** Open and Save As use the
-  Windows COM `IFileOpenDialog`/`IFileSaveDialog` dialogs (dedicated STA
-  thread, owner window, localized title/filter, initial folder and name,
-  overwrite prompt). RustyFiles' optional per-user integration hook intercepts
-  these dialogs, so its own Open/Save picker appears when the user has enabled
-  it; otherwise the modern standard Windows dialog is shown. This integration
-  is **not a documented add-on API**. Dialog failures other than Cancel are
-  reported with a localized error dialog instead of doing nothing; Cancel
-  remains a normal "no file chosen". rustypad does **not** modify its
-  environment: it leaves `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE`,
-  `RUSTYFILES_MULTI_INSTANCE` and `RUSTYFILES_LOOK` untouched, so the picker
-  stays in the launching RustyFiles instance/config group (in an isolated
-  stand it uses the isolated config; when no instance runs in that group the
-  picker opens as a separate picker-only RustyFiles process).
-- **Safer saves.** Saving resolves symbolic links and directory junctions and
-  updates the target in place instead of replacing the link. Existing files on
-  Windows are replaced with `ReplaceFileW` (creation time, DACL, alternate data
-  streams, hidden and system attributes — asserted by the single local Windows
-  preservation test `windows_replace_preserves_hidden_ads_acl_and_creation_time`);
-  new files still use a sibling temp file and rename. The temp file is created
-  in the target's folder (not beside the link when the link points to another
-  folder), and the temporary path shown in 1175/1176/1177 error messages is
-  displayed without the `\\?\` / `\\?\UNC\` prefix. A symbolic link retargeted
-  to a different file after opening/last save is reported as a conflict
-  (`Cancel` / `Reload from Disk` only — rustypad does not write to the new
-  target). Review fixes in 0.1.1 make a link retargeted to a **missing** target
-  (or to a directory, or a changed junction parent) a conflict too, instead of
-  offering "Save Again" that could create a file at an unexpected target; a
-  Save As retarget race for a different chosen path shows an error instead of
-  offering Reload into a foreign link. Reading through a link loop gives a
-  localized English/Russian error, and read-only targets behind a link are
-  refused; dangling links are kept (saving through one creates the target when
-  its folder exists). `ReplaceFileW` breaks hard links (other hard-link names
-  keep the old content). Existing paths are compared by their exact canonical
-  final path (on-disk case and long names instead of 8.3 aliases; distinct
-  files in case-sensitive folders stay distinct), with an
-  ASCII-case-insensitive fallback only when paths are missing or cannot be
-  canonicalized. Known limits: EFS/encryption/compression/owner/SACL
-  preservation is not claimed or verified; EFS detection is not implemented;
-  a link swap between the final check and the replace, an external change
-  between the second hash check and the replace, and a concurrently appeared
-  file for a new/absent target are best-effort races; a kept error temp file
-  inherits the folder's ACL.
-- **Checks:** full `check.bat` (`RUSTYPAD_NO_PAUSE=1`) passed on 2026-12-28
-  (fmt `--check`, check, clippy `-D warnings`, tests, debug + release builds,
-  `cargo audit` 0.23.0 exit 0 with the two allowed unmaintained-crate
-  warnings). `cargo test` reports **138 passed**; **127 tests actually executed**
-  = 81 unit + 24 `file_io` + 16 `recovery` + 6 `startup`; **11 file-symlink test
-  bodies skipped locally** on this non-admin machine because Developer Mode is
-  off (Windows error 1314; explicit `SKIP`; the helper panics/fails instead of
-  skipping when `CI`/`GITHUB_ACTIONS` is set). The 11 skipped bodies are not
-  counted as verified and must run on CI or a symlink-capable machine (Developer
-  Mode or elevated). The junction retarget, hard-link and single Windows
-  preservation test (`windows_replace_preserves_hidden_ads_acl_and_creation_time`,
-  asserting hidden and system attributes plus DACL, ADS and creation time) ran
-  and passed locally. `test-recovery-e2e.bat` passed 8/8 (`E2E_RECOVERY_OK`).
-  `cargo audit` 0.23.0 exit 0 with two allowed warnings; third-party pins in
-  `Cargo.lock` are unchanged and no crates were added. Review status: round 1
-  **APPROVE WITH FIXES** on `50229b4`, round 2 **APPROVE WITH FIXES** on the
-  full v0.1.1 candidate (no BLOCKER/HIGH); all findings addressed, final delta
-  re-review confirmed. `save_as_retargeted_message` EN/RU strings and the pure
-  `is_retargeted`/retarget logic are unit/integration tested; the app branch
-  (`is_open_document_path`/`handle_save_error`) is code-inspected only, the
-  Save As retarget race was not injected live, and that race itself is not
-  automated.
-- **Local package (not catalog provenance):** `package.bat` built
-  `dist\rustypad-0.1.1-x64.zip` (6,550,352 bytes, SHA-256
-  `fa8bc3601cbf98a7a1c5030e499370cdc68121d6a7f37f1fa58c7707a835ab78`,
-  `origin: local-build`). This is a local build hash/size only, **never** for
-  the catalog. `addon-check.bat` reports Stage A PASS; Stages B/C need a real
-  public release and generated artifacts.
-- **Still pending for 0.1.1:** owner push of `main`, tag `v0.1.1` and the
-  GitHub Actions release, public update verification from 0.1.0, catalog entry
-  replacement (the rewritten `scripts\prepare-addon-entry.ps1` replaces the
-  existing entry in place; run it against the real release), new VirusTotal
-  link in the catalog PR, and owner manual checks.
-- **Not part of 0.1.1:** the planned "Everyday comfort" features (tabs,
-  find/replace, line numbers, recent files, font selection, drag and drop,
-  larger files) are future **0.2.0** work and are not implemented.
-- **RustyFiles default-editor integration is not implemented.** RustyFiles has
-  no generic add-on settings or editor-registration API; its
-  Settings → System → Tools → Text editor (F4) stores a single program path
-  (`text_editor_path`) and launches every selected file in one process with no
-  theme/look arguments. rustypad accepts only one path, so multi-select F4
-  opens only the first file. A manual workaround exists: in RustyFiles choose
-  Settings → System → Tools → Text editor → Browse and pick
-  `%LOCALAPPDATA%\rustyfiles-addons\rustypad\current\rustypad.exe` (installed
-  copies only; portable/isolated copies have no `current` junction and
-  versioned paths break after updates). rustypad never changes that setting
-  itself. A "Use rustypad as the default text editor" page/toggle requires
-  upstream RustyFiles changes. See [docs/INTEGRATION.md](docs/INTEGRATION.md).
+- **Safe saves through links.** Saves resolve symbolic links and directory junctions and update the target in place; the link is never replaced. Existing Windows files use `ReplaceFileW` so creation time, DACL permissions, alternate data streams, hidden and system attributes survive. New files still use a sibling temporary file and rename.
+- **Retarget protection.** If a link is retargeted to another file, a missing target, a directory or a changed junction parent between opening and saving, rustypad reports a conflict and does not write to the new target. Deleted files/links are still reported as deleted. A Save As retarget race shows an error instead of offering Reload into a foreign link.
+- **Modern dialogs.** Open and Save As use COM `IFileOpenDialog`/`IFileSaveDialog` with localized titles and filters. When the user has enabled RustyFiles' optional Open/Save integration, RustyFiles' own picker appears; otherwise the modern standard Windows dialog is shown. Dialog failures show a localized error instead of silently acting like Cancel. See [RustyFiles integration](#rustyfiles-integration).
+- **No environment mutation.** rustypad leaves `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE`, `RUSTYFILES_MULTI_INSTANCE` and `RUSTYFILES_LOOK` untouched, so the optional picker stays in the launching RustyFiles instance/config and isolated profiles remain isolated.
+- **New look in the title bar and on the taskbar.** The application icon is the new dark document with an ember lightning bolt; the top-left brand mark is the official RustyFiles default file icon (`file.svg`).
 
 ### Planned for 0.2.0 (not implemented)
 
-Tabs, find and replace, line numbers, recent files, font selection, drag and
-drop, and larger files are planned for 0.2.0 only. They are not in 0.1.1.
+Tabs, find and replace, line numbers, recent files, monospace font selection, drag and drop and larger-file handling are planned for 0.2.0 only. They are not part of 0.1.1.
 
-## Platforms
+## Install
 
-- **Windows 11 x64** is the current target and the only platform verified.
-- Windows 11 ARM64 is **not** built or claimed yet; no ARM64 catalog package is
-  published. It can be evaluated later once a cross-build and real hardware test
-  are possible.
-- macOS and Linux are future goals; the non-UI core is portable Rust, but the
-  windowing, materials, materials fallbacks, and native dialogs target Windows.
+Everything published is on the [releases page](https://github.com/thebefast6239/rustypad/releases/latest).
 
-## Build from source (Windows 11 x64)
+| How | What to do |
+|---|---|
+| **RustyFiles add-on** | Open **Settings → Add-ons**, find **rustypad** and press **Install** (catalog currently lists 0.1.0 as experimental). Press **Open** to start it |
+| **Standalone** | Download `rustypad-0.1.1-x64.zip` from the release page (after 0.1.1 is published), unpack `rustypad.exe` and run it. No installer, no administrator rights |
+| **Portable / test copy** | Run `test-addon.bat` to prepare an isolated RustyFiles test stand under `dist\test-addon` without touching your main RustyFiles settings |
 
-Requirements: Git for Windows, Rust **1.100.0** via rustup, and Visual Studio
-Build Tools 2022 with **Desktop development with C++**. `setup.bat` checks the
-environment, installs the pinned toolchain, fetches dependencies (including the
-pinned `rf-glass` git dependency) and installs (or replaces with) the pinned
-`cargo-audit` **0.23.0** if needed.
+The program has no Authenticode signature yet: Windows may show "Windows protected your PC" at first start. [SECURITY.md](SECURITY.md) explains security and data handling.
 
-1. Double-click `setup.bat` once.
-2. `run.bat` builds the debug binary and starts rustypad (file arguments are
-   forwarded).
-3. `check.bat` runs formatting, `cargo check`, Clippy, tests, debug and release
-   builds, and `cargo audit` (requires `cargo-audit` 0.23.0; if it reports a
-   version problem, run `setup.bat` once and retry).
-4. `build.bat` creates the optimized `target\release\rustypad.exe`.
-5. `package.bat` creates the RustyFiles-shaped package in `dist\` for the
-   current version (0.1.1: `rustypad-0.1.1-x64.zip`, `.sha256`,
-   `rustypad-256.png`, `package-manifest.json` marked `origin: local-build`;
-   never for the catalog).
-6. `test-addon.bat` prepares an isolated RustyFiles test stand in
-   `dist\test-addon\` and launches a separate copy of RustyFiles with its own
-   config, local manifest and `RUSTYFILES_MULTI_INSTANCE=1`; `-SkipPackage
-   -PublicEntry dist\addons-entry.json` uses the generated public-release entry
-   instead of the local manifest.
-7. `addon-check.bat` prints a simple readiness report. On 2026-12-28 Stage A
-   passes; Stages B/C are pending until a real 0.1.1 release exists and
-   `dist\release-metadata.json` plus a 0.1.1-generated entry are present (the
-   old `dist\addons-entry.json` is the 0.1.0 local artifact).
-8. Optional local checks: `test-recovery-e2e.bat` drives the built
-   `rustypad.exe` with real window messages in an isolated temp config and
-   prints `E2E_RECOVERY_OK` (needs an interactive Windows desktop; not part of
-   `check.bat` or CI). `test-addon-lifecycle.bat` is an owner-guided check of
-   Remove and a local Update simulation (the current version → next patch
-   version using the same bytes; currently 0.1.1 → 0.1.2) in the isolated stand
-   only; when the Update phase offers the kept recovery snapshot, press **Not
-   Now / Escape** (see `docs/RELEASE.md`). Both are local checks, not a
-   substitute for the public HTTPS release test.
-9. `prepare-addon-entry.ps1` generates the catalog entry update after a real
-   public release: it finds the one existing `rustypad` entry in upstream
-   `addons.json`, replaces only its version/release URL/SHA-256/size (and
-   release-layout icon/screenshot links) in place, and writes
-   `dist\addons-entry.json`, `dist\addons.patch`, `dist\addons.json.new`.
-   `-UpstreamAddonsPath` exists only for offline patch-generation tests; release
-   provenance still requires the public GitHub release.
+### RustyFiles add-on layout
 
-Builds are **not code-signed**, so SmartScreen may warn about downloaded or
-built binaries.
+The release ZIP contains exactly `rustypad.exe`, `README.md`, `LICENSE` and `THIRD_PARTY_NOTICES.md` at its root. RustyFiles installs it under `<add-ons folder>\rustypad\<version>\`, keeps `installed.json`, and updates it through the catalog's pinned version, URL, SHA-256 and size. Settings and recovery data stay outside the add-on folder and survive updates and removal.
 
-## Using rustypad
+## Features
 
-- **File:** New (`Ctrl+N`), Open (`Ctrl+O`), Save (`Ctrl+S`), Save As
-  (`Ctrl+Shift+S`), Exit (`Alt+F4`).
-- **Edit:** Undo (`Ctrl+Z`), Redo (`Ctrl+Y` / `Ctrl+Shift+Z`), Cut, Copy, Paste,
-  Select All.
-- **View:** Word Wrap (remembered locally).
-- **Settings:** Follow RustyFiles (default), local theme System / Light / Dark /
-  Black, About rustypad.
+| | |
+|---|---|
+| **Editing** | Single-window plain-text editor with selection, clipboard, Select All, Undo/Redo, word wrap and modified indicator |
+| **Encoding** | UTF-8 with or without BOM; Cyrillic, other Unicode and emoji; CRLF and LF preserved per file; 16 MB limit with explicit refusal |
+| **Safe files** | External-change detection before saving, read-only protection, atomic replacement, `ReplaceFileW` metadata preservation, symlink/junction-aware saving |
+| **Recovery** | Local snapshots of unsaved text survive forced termination, add-on updates and removal |
+| **Appearance** | Live RustyFiles `look.json` following: themes, semantic palette, accent, font, text scaling, language, materials and HyperGlass values |
+| **Materials** | Solid, Mica, Mica Alt, Acrylic (Windows DWM) and HyperGlass through RustyFiles' `rf-glass`, with Acrylic/Solid fallbacks |
+| **Languages** | English and Russian, switched live from RustyFiles; English fallback; document text is never translated |
+| **Quiet** | No Electron/WebView, no accounts, no telemetry, no ads, no background network calls, no registry writes, no self-updater |
 
-Command line:
+### Appearance
+
+rustypad reads [RustyFiles' `look.json`](docs/ARCHITECTURE.md) at startup and watches it while running. Theme, accent, semantic colours, interface font, text scale, language and material apply live without touching the open document, undo history, selection or cursor.
+
+<p align="center">
+  <img src="docs/screenshots/rustypad-light.png" alt="rustypad in light theme" width="270">
+  <img src="docs/screenshots/rustypad-dark.png" alt="rustypad in dark theme" width="270">
+  <img src="docs/screenshots/rustypad-black.png" alt="rustypad in Black theme" width="270"><br>
+  <sub>Light, Dark and pure Black themes with the same minimal chrome. <i>0.1.0, Windows 11.</i></sub>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/rustypad-glass.png" alt="rustypad with HyperGlass over a colourful window" width="640"><br>
+  <sub>HyperGlass over a colourful background, using RustyFiles' own rf-glass engine. <i>0.1.0, Windows 11.</i></sub>
+</p>
+
+- **Follow RustyFiles** is the default: rustypad follows theme, accent, font, text size, language and material from `look.json`.
+- A local theme override (**Settings → Local theme**: System, Light, Dark, Black) is explicit and reversible via **Settings → Follow RustyFiles**. **Black** is opaque pure black with no material or glass.
+- Invalid, empty, missing or future-version `look.json` files never crash the app; the last valid look is kept.
+- HyperGlass adjusts frost, tint, refraction, saturation and surface wash; where it cannot run, Acrylic (or Solid) is used.
+
+### Safe files
+
+- Reading refuses binary files, UTF-16/UTF-32, invalid UTF-8 and files over 16 MB instead of guessing or converting.
+- Before saving, rustypad checks that the file on disk still matches what was opened or last saved. If another program changed or deleted it, you choose Reload from Disk, Overwrite Anyway (where allowed) or Cancel.
+- **Symbolic links and junctions are resolved.** Saving through a link updates the real target and keeps the link intact, including relative links, chains, cross-folder links and dangling links (the target is created when its folder exists). Symlink loops are reported in English and Russian.
+- **Existing files on Windows are replaced with `ReplaceFileW`**, preserving creation time, DACL permissions, alternate data streams, hidden and system attributes. New or absent targets use a sibling temporary file and rename.
+- **Retargeted links are conflicts.** If a link now points to another file - even a missing file or directory - rustypad will not write to the new target. Deleting the link or its target is reported as deleted, not retargeted.
+- `ReplaceFileW` errors 2/5/32/33/1175/1176/1177 are mapped explicitly. On 1175-1177 the new text is kept in the temporary file, and the message says honestly what may have happened (with the path shown without the `\\?\` prefix).
+- Hard links are broken by `ReplaceFileW`: other hard-link names keep the old content. EFS/encryption/compression/owner/SACL preservation is **not** claimed or verified. A link swap between the final check and the replace, an external change between the check and the replace, and a file appearing during a new-file rename are best-effort races. A kept error temporary file inherits the folder's ACL.
+
+### Recovery
+
+Unsaved text is written to local recovery snapshots in `%LOCALAPPDATA%\rustypad\recovery` (or `<RUSTYPAD_CONFIG_DIR>\recovery`). Snapshots are flushed after ~900 ms of stopped typing and at least every 2 seconds during continuous typing, and synchronously before an unsaved prompt.
+
+If rustypad is terminated (for example by a RustyFiles update or Remove) while text is unsaved, the next start offers **Restore**, **Discard** or **Not Now**. Restore writes and flushes the new document's snapshot before releasing the old snapshot, so even a forced kill right after Restore keeps the text. Snapshots are removed only by exact identity, never by deleting the whole folder; corrupt, future or unrelated files are preserved and stale temporary files from dead processes are salvaged.
+
+### Command line
+
+```text
+rustypad.exe [--theme system|light|dark|black] [--lang <code|system>] [--open <path>] [--] [file]
+```
+
+RustyFiles launches add-ons with `--theme` and `--lang` and sets `RUSTYFILES_LOOK` to the path of `look.json`. rustypad accepts unknown future flags quietly, handles spaces and Unicode/Cyrillic paths, and also opens a file path passed as one positional argument.
+
+## RustyFiles integration
+
+rustypad is built as a RustyFiles add-on and works standalone as well.
+
+- **Look and language:** reads `RUSTYFILES_LOOK` (when set) or `<add-ons folder>\look.json` two folders above the program, and watches it live. The interface language follows the RustyFiles look file or `--lang`.
+- **Add-on lifecycle:** installed, updated and removed by RustyFiles; no `uninstall` argument is needed because rustypad changes nothing outside its own settings and recovery folders. Settings (`%APPDATA%\rustypad\settings.json`) and recovery data survive updates and removal.
+- **Open/Save dialogs:** rustypad uses the standard modern COM dialogs. RustyFiles' optional per-user hook can present its own picker when the user has enabled **"rustyfiles in Open / Save dialogs"**. This hook is not a documented add-on API; when it is disabled or unavailable, the standard modern Windows dialog is used. `RUSTYFILES_WINDOWS_DIALOG=1` and `RUSTYFILES_DIALOG_OFF=1` bypass the hook for testing.
+- **Environment stays untouched:** rustypad does not clear or rewrite `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE`, `RUSTYFILES_MULTI_INSTANCE` or `RUSTYFILES_LOOK`. An isolated RustyFiles instance keeps its picker in its own config/instance group; if no RustyFiles instance is running in that group, RustyFiles' `--pick` helper starts a picker-only process with the same isolated config.
+- **Default text editor:** the desired **RustyFiles → Add-ons → rustypad → Settings → "Use rustypad as the default text editor"** toggle is **not implemented**, because RustyFiles currently has no generic add-on settings or editor-registration API (settings pages are hardcoded for five first-party add-ons). A manual workaround is to choose **Settings → System → Tools → Text editor (F4) → Browse** and select `%LOCALAPPDATA%\rustyfiles-addons\rustypad\current\rustypad.exe`; this works for installed RustyFiles copies only, breaks for portable/isolated copies and versioned paths, and multi-file F4 opens only the first file. rustypad never changes that setting by itself. Details and the upstream proposal are in [docs/INTEGRATION.md](docs/INTEGRATION.md).
+
+> [!IMPORTANT]
+> The RustyFiles picker and the `current` junction layout are not documented add-on APIs. They are used as the upstream application provides them and may change. See [docs/INTEGRATION.md](docs/INTEGRATION.md) and [docs/UPSTREAM_TRACKING.md](docs/UPSTREAM_TRACKING.md).
+
+## Build from source
+
+On Windows 11 x64 you need:
+
+- [rustup](https://rustup.rs/). It installs the pinned Rust 1.100.0 toolchain from [rust-toolchain.toml](rust-toolchain.toml)
+- [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/) with "Desktop development with C++" and the Windows SDK
+- For regenerating icons only: [Inkscape](https://inkscape.org/) 1.2+ (renders `assets/icon.svg` via `scripts\generate-icon.ps1`)
 
 ```powershell
-rustypad.exe
-rustypad.exe "C:\Notes\My file.txt"
-rustypad.exe --theme dark --lang ru "C:\Заметки\список.txt"
-rustypad.exe --open "C:\Notes\файл с пробелами.txt"
-rustypad.exe -- --name-that-starts-with-dashes.txt
+git clone https://github.com/thebefast6239/rustypad
+cd rustypad
+cargo run --locked                    # debug build and run
+cargo build --release --locked        # target\release\rustypad.exe
 ```
 
-Unknown long flags are ignored; an unknown `--flag value` tentatively consumes
-the next non-flag word so future flags cannot be mistaken for a file path. Use
-`--open` or `--` when a document path is ambiguous.
+Helper scripts (double-click friendly, safe to rerun):
 
-## Following RustyFiles (`look.json`)
+| Script | What it does |
+|---|---|
+| `setup.bat` | Verifies/installs prerequisites and pinned `cargo-audit` 0.23.0 |
+| `run.bat` | Builds debug and starts rustypad; forwards file arguments |
+| `check.bat` | fmt, check, clippy, tests, debug + release builds, `cargo audit` 0.23.0 |
+| `build.bat` | Release build |
+| `package.bat` | Builds the local catalog-shaped ZIP, `.sha256`, icon and manifest under `dist\` |
+| `test-addon.bat` | Isolated RustyFiles test stand under `dist\test-addon` |
+| `test-addon-lifecycle.bat` | Owner-guided isolated install/Open/Remove/recovery/update simulation |
+| `test-recovery-e2e.bat` | Automated real-process recovery check with Win32 window messages |
+| `addon-check.bat` | Local readiness report |
 
-- Path: `RUSTYFILES_LOOK` when RustyFiles starts rustypad, otherwise
-  `look.json` two folders above the program folder
-  (`<add-ons folder>\rustypad\<version>\rustypad.exe` → `<add-ons folder>\look.json`).
-- Without a valid file, rustypad starts stand-alone with Windows' system theme
-  (or `--theme`), Solid material, and system/CLI language.
-- Priority: explicit local theme override > `look.json` > `--theme`/`--lang` >
-  Windows system values > safe defaults.
-- Appearance updates never write `look.json`; rustypad is only a consumer.
-- Interface font and text size follow `look.json` even when a local theme
-  override is active; the editor keeps a separate monospace font.
-- The 16 semantic colours are applied to the whole interface; alpha colours are
-  kept over DWM materials/HyperGlass and composited over the opaque ground for
-  Solid and Black.
+The crate is split into desktop modules (`document`, `file_io`, `file_dialog`, `look`, `theme`, `materials`, `settings`, `recovery`, `i18n`, `cli`, `app`) with non-UI logic kept testable. GPUI 0.3.0 comes from crates.io; `rf-glass` is pinned to RustyFiles' audited commit and `vendor/gpui_renderer_d3d11` carries the single-line composition patch needed by HyperGlass. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-### Settings and data
+## Tests and verification
 
-Settings (`%APPDATA%\rustypad\settings.json`) contain no document text:
+**Current local status (2026-12-28, 0.1.1 candidate):**
 
-```json
-{
-  "appearance": "follow_rusty_files",
-  "theme": "system",
-  "word_wrap": true
-}
-```
+| Check | Result |
+|---|---|
+| `check.bat` | **PASS** - fmt `--check`, check, clippy `-D warnings`, tests, debug + release builds, `cargo audit` 0.23.0 exit 0 (2 allowed unmaintained-crate warnings `paste`, `ttf-parser`; no known vulnerabilities) |
+| `cargo test --locked` | **138 reported passed; 127 tests actually executed** (81 unit + 24 `file_io` + 16 `recovery` + 6 `startup`). **11 file-symlink test bodies skipped locally** (non-admin, Windows error 1314) - not counted as verified; the helper fails instead of skipping under `CI`/`GITHUB_ACTIONS` |
+| `test-recovery-e2e.bat` | **8/8**, `E2E_RECOVERY_OK` |
+| `package.bat` | Local build PASS (`origin: local-build`, never catalog provenance) |
+| `addon-check.bat` | Stage A PASS; Stages B/C pending a real public 0.1.1 release and generated artifacts |
+| Independent review | Round 1 on `50229b4`: APPROVE WITH FIXES (MEDIUM retarget bug + stale version/docs); round 2 on full candidate: APPROVE WITH FIXES (no BLOCKER/HIGH; documentation findings + fingerprint hardening); findings fixed; delta re-review confirmed |
 
-Set `"appearance": "local"` and a `"theme"` (`system`, `light`, `dark`, `black`)
-to override the theme locally. The legacy `%APPDATA%\RustyPad\settings.json` from
-0.1.0 is read as a fallback; its old `theme` value never blocks following
-RustyFiles.
+**Live checks on 2026-12-28** (isolated configs; evidence in `.agent/reports/`, not tracked): RustyFiles picker with hook enabled (Open EN/RU, Save As, overwrite prompt, opening an existing file, Cancel and focus restoration, Unicode + spaces, recovery during an open dialog, isolated env opens picker-only process in the isolated profile); standard modern Windows dialog with the hook disabled; recovered text after kill; isolated RustyFiles stand with public 0.1.0 install, local manifest simulation to local 0.1.1 (settings/recovery preserved, old version removed), Open/restore, Remove with unsaved text, standalone recovery/save and live `look.json` theme switch.
 
-Recovery snapshots (`%LOCALAPPDATA%\rustypad\recovery`) hold unsaved text only
-while a document is modified and are removed after a save, discard, or clean
-close. They are kept outside the add-on folder so RustyFiles updates/removals do
-not delete them. Restoring copies the text into a new untitled modified
-document, writes and flushes that document's new snapshot before removing the
-offered source, and offers only one dead-process snapshot per start (siblings
-stay for later starts). Corrupt, future-version, mismatched and unrelated files
-are never deleted. `RUSTYPAD_CONFIG_DIR` redirects settings and recovery to an
-isolated folder for tests. `cargo-audit` is pinned to 0.23.0; the current
-audit has no known vulnerabilities and two allowed unmaintained transitive
-warnings (`paste 1.0.15`, `ttf-parser 0.25.1`).
+**Not yet verified:** the 11 symlink tests have not run in CI or with Developer Mode/elevated locally; real public 0.1.0 → public 0.1.1 update; live RustyFiles-unavailable fallback (source-verified DLL fallback to standard dialog); injected COM dialog failure; standard Windows dialog Unicode path; full interactive `test-addon-lifecycle.bat`; DPI 125/150%, physical Cyrillic/IME, full appearance click-through, forced GPU failure/old Windows fallback and ARM64. The local package hash/size is never a catalog value.
 
-## RustyFiles integration and catalog status
+## Limitations
 
-- The catalog id and executable are `rustypad` / `rustypad.exe`.
-- The official package has `rustypad.exe` at the ZIP root, plus README, LICENSE
-  and THIRD_PARTY_NOTICES.
-- Public release `v0.1.0`:
-  <https://github.com/thebefast6239/rustypad/releases/tag/v0.1.0> —
-  `rustypad-0.1.0-x64.zip` (6,528,740 bytes, SHA-256
-  `d1d6b8dc28574082d88cecdad8d28852695efd3dbfabc86da5bcf45d143880bd`), built and
-  attached by GitHub Actions (`github-actions[bot]`) from tag `v0.1.0`.
-- RustyFiles passes `--theme <...> --lang <...>` and `RUSTYFILES_LOOK`; rustypad
-  accepts them. rustypad makes **no registry or system changes**, has no startup
-  entry, no self-updater, and needs no `uninstall` argument. RustyFiles does not
-  provide a generic add-on API to open an arbitrary selected file (see
-  [docs/INTEGRATION.md](docs/INTEGRATION.md)); its **Settings → File types** can
-  pass a file path as a normal argument.
-- `rustypad` 0.1.0 **is listed** in RustyFiles' `addons.json` as a community
-  add-on marked `experimental`: PR
-  [#7018](https://github.com/gelenmedya/rustyfiles/pull/7018) was merged by
-  maintainer `gelenmedya` on 2026-12-27T21:05:44Z; the entry was reformatted by
-  the maintainer in `471d0a4c` without semantic changes. A fresh upstream audit
-  on 2026-12-28 (upstream `main` `fc23e843`, `v1.3.5-beta.3`) found
-  `docs/addons.md` unchanged since `52ab3c6c` and `addons.json` byte-identical
-  to the previous baseline (25 entries, rustypad 24th at index 23, last
-  `dockplay`); no add-on contract or `look.json` change. The public 0.1.0
-  release was installed/opened/live-look/removed from the public HTTPS release
-  in an isolated RustyFiles copy, and upstream catalog tests passed with the
-  final entry before the merge. rustypad remains an independent community
-  add-on.
-- The 0.1.1 candidate (see "What is new in 0.1.1" above) is not released and
-  not in the catalog. An isolated local stand on 2026-12-28 verified a public
-  0.1.0 install, local update simulation to the local 0.1.1 package (settings
-  and recovery preserved), Remove with unsaved text, standalone restore and
-  live look following after the update; a real version-to-version update via a
-  **public** 0.1.1 release is still untested. The RustyFiles
-  Settings/editor integration requested for rustypad is **not implemented**:
-  the catalog contract has no generic add-on settings or editor role; see the
-  0.1.1 notes above and [docs/INTEGRATION.md](docs/INTEGRATION.md).
-- See [docs/ADDON_SUBMISSION.md](docs/ADDON_SUBMISSION.md) (0.1.0 historical PR
-  record and 0.1.1 update draft), [docs/INTEGRATION.md](docs/INTEGRATION.md),
-  and [docs/RELEASE.md](docs/RELEASE.md).
+- Single window, single document. Tabs, find/replace, line numbers, recent files, font selection, drag and drop and larger-file handling are future 0.2.0 work.
+- UTF-8 (with or without BOM) only; UTF-16/UTF-32 and legacy encodings are refused without conversion. Files larger than 16 MB are refused.
+- Existing-file metadata preservation covers creation time, DACL, ADS, hidden and system attributes; EFS/encryption/compression/owner/SACL are not preserved or verified, and hard links are broken by `ReplaceFileW`.
+- Link-swap, external-change and new-file rename races are narrowed by re-checking before replacement but remain best-effort; a kept 1175-1177 temporary file inherits the folder's ACL.
+- RustyFiles add-on settings / default-editor toggle is not available upstream; the manual `text_editor_path` workaround has the limitations above.
+- Windows 11 x64 is the target and only verified platform. ARM64, macOS and Linux are not provided. Binaries are not code-signed.
 
-## Project documents
+## Your data
 
-- [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) — verified state, test
-  results, known limitations, next tasks.
-- [docs/ADDON_COMPLIANCE.md](docs/ADDON_COMPLIANCE.md) — audit against official
-  RustyFiles add-on requirements with status and evidence.
-- [docs/ROADMAP.md](docs/ROADMAP.md) — milestones; 0.1.1 (fixes and
-  integration) is the current release candidate; 0.2.0 "Everyday comfort"
-  features are planned only.
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — how the code works.
-- [docs/INTEGRATION.md](docs/INTEGRATION.md) — upstream research at the pinned
-  and freshly checked RustyFiles commits and integration details.
-- [docs/RELEASE.md](docs/RELEASE.md) - release process and provenance.
-- [AGENTS.md](AGENTS.md) - rules for AI agents working on the project.
+- Settings: `%APPDATA%\rustypad\settings.json` (legacy `%APPDATA%\RustyPad\settings.json` read fallback). Only appearance mode, local theme and word wrap.
+- Recovery: `%LOCALAPPDATA%\rustypad\recovery\recovery-<pid>-<stamp>.json` (unsaved text only, while modified).
+- `RUSTYPAD_CONFIG_DIR` redirects settings and recovery for tests; `RUSTYFILES_LOOK`/`look.json` is read-only to rustypad.
+- **No network access, no telemetry, no ads, no accounts, no self-updater.** No registry writes, no autostart entries, no file associations, no administrator requests. Document contents never appear in logs, settings or error messages; recovery snapshots are the only place document text is stored.
+- rustypad keeps nothing inside the versioned add-on folder and never modifies RustyFiles settings or Windows file associations. See [SECURITY.md](SECURITY.md).
 
-Owner-only Russian guides (`OWNER_GUIDE.md`, `docs/FIRST_RELEASE.md`,
-`docs/MANUAL_TESTING.md`) are kept locally, ignored by Git, and not published
-in the public repository.
+## Documentation
 
-## Contributing and license
+| Document | Contents |
+|---|---|
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Modules, look.json contract, materials, file safety, dialogs, recovery |
+| [INTEGRATION.md](docs/INTEGRATION.md) | RustyFiles contract, picker/dialog research, editor integration status |
+| [PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | Verified state, review history, live/stand evidence, pending items |
+| [ROADMAP.md](docs/ROADMAP.md) | 0.1.0, 0.1.1, 0.2.0 and later plans |
+| [RELEASE.md](docs/RELEASE.md) | Release stages, CI/release workflow, catalog update procedure |
+| [ADDON_COMPLIANCE.md](docs/ADDON_COMPLIANCE.md) | Requirement-by-requirement add-on audit |
+| [ADDON_SUBMISSION.md](docs/ADDON_SUBMISSION.md) | Catalog submission record and 0.1.1 PR draft |
+| [UPSTREAM_TRACKING.md](docs/UPSTREAM_TRACKING.md) | Audited RustyFiles revisions and contract tracking |
+| [CHANGELOG.md](CHANGELOG.md) | Version history |
+| [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Dependency licenses and notices |
+| [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Contributing, security and community |
 
-Contributions are welcome; read [CONTRIBUTING.md](CONTRIBUTING.md),
-[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [SECURITY.md](SECURITY.md).
-rustypad is released under the [MIT License](LICENSE). Third-party components,
-including the pinned `rf-glass` dependency from RustyFiles and the locally
-patched `gpui_renderer_d3d11`, are listed in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+## License
+
+[MIT](LICENSE). rustypad is an independent community project, not affiliated with or endorsed by the RustyFiles author.

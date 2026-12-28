@@ -43,11 +43,12 @@ src/
   settings.rs    JSON preferences outside the add-on folder
   i18n.rs        English/Russian strings and localized file errors
   recovery.rs    Local unsaved-text snapshots and restore selection
-  assets.rs      Embedded original SVG icons (AssetSource)
+  assets.rs      Embedded interface SVG icons (AssetSource: file.svg brand mark, window/check icons)
   app.rs         Editor view, menus, dialogs, look/glass polling, rendering
 vendor/
   gpui_renderer_d3d11/  Official 0.3.0 renderer with one-line topmost-target patch
-assets/          icon.svg, icon-*.png, rustypad.ico, rc, title-bar icons
+assets/          icon.svg (new app icon source), icon-*.png, rustypad.ico, rc,
+                 title-bar icons (file.svg brand mark, window controls, check)
 tests/           file_io.rs, startup.rs, recovery.rs, common/mod.rs
 scripts/         Owner PowerShell scripts (setup/run/check/build/package/
                  addon-check/test-addon/test-addon-lifecycle/test-recovery-e2e)
@@ -579,7 +580,7 @@ back to the real Windows dialog if `--pick` fails or times out.
   actual race was not injected live, and the Save As retarget race itself is
   not automated. `test-recovery-e2e.bat` passed 8/8 (`E2E_RECOVERY_OK`); local
   package `dist\rustypad-0.1.1-x64.zip`
-  (6,550,352 bytes, SHA-256 `fa8bc360…835ab78`) is `origin: local-build` and
+  (6,578,834 bytes, SHA-256 `9f7fd00a…8151529`) is `origin: local-build` and
   must never be used as catalog provenance.
 - 0.1.1 file-dialog live checks (2026-12-28, isolated `RUSTYPAD_CONFIG_DIR`,
   evidence in ignored `.agent/reports/live-dialog-*`): hook ON Open EN/RU +

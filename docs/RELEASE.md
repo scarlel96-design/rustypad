@@ -19,8 +19,8 @@ kept locally, ignored by Git, and are not part of the public repository.
   skipped locally** on the non-admin machine, error 1314, not counted as
   verified — must run on CI or a symlink-capable machine before release;
   `test-recovery-e2e.bat` 8/8; `package.bat` local build
-  (`dist\rustypad-0.1.1-x64.zip`, 6,550,352 bytes, SHA-256
-  `fa8bc3601cbf98a7a1c5030e499370cdc68121d6a7f37f1fa58c7707a835ab78`,
+  (`dist\rustypad-0.1.1-x64.zip`, 6,578,834 bytes, SHA-256
+  `9f7fd00a19bc7f754f6b3b8665871f661b58e8b6640f9b07318cc691f8151529`,
   **local-only, never catalog values**); `addon-check.bat` Stage A PASS
   (Stages B/C `[----]`); live dialog checks; isolated stand with local update
   simulation; rewritten `prepare-addon-entry.ps1` offline-tested 93 PASS/0 FAIL
@@ -515,7 +515,7 @@ steps are also in the local Russian `OWNER_GUIDE.md`.
    the release "rustypad 0.1.1".
 2. Verify the GitHub Release: both jobs green, four assets by
    `github-actions[bot]`, `release-metadata.json` `origin: github-actions` with
-   matching tag `v0.1.1`, hash/size; the local build hash `fa8bc360…835ab78` is
+   matching tag `v0.1.1`, hash/size; the local build hash `9f7fd00a…8151529` is
    **not** the release value and never goes into the catalog.
 3. Owner uploads the published `rustypad-0.1.1-x64.zip` to VirusTotal and
    copies the new link (the script does not create or add VirusTotal links).
