@@ -41,6 +41,20 @@ claimed.
   the removed old `assets/icons/brand-mark.svg`; it follows the semantic accent
   colour in every theme.
 
+### Changed — Refreshed 0.1.1 screenshots
+
+- Replaced all nine tracked screenshots in `docs/screenshots/` with real
+  0.1.1 candidate captures: the hero (isolated RustyFiles Add-ons preview and
+  rustypad sharing the same dark HyperGlass look), light/dark/Black themes with
+  the same sample document, HyperGlass over an abstract colourful background,
+  HyperGlass over a blurred RustyFiles window, the Russian Settings menu and
+  About dialog, and the English unsaved prompt.
+- Every screenshot shows made-up sample text inside the editor: the multilingual
+  "Hello, World!" greeting list, emoji-prefixed code snippets, and original
+  copyright-free ASCII cats. No real user documents or private text are shown.
+- README captions now name the 0.1.1 candidate; the note explains the sample
+  text and that the hero add-on card is a local preview entry.
+
 ### Added — Modern COM file dialogs and the optional RustyFiles picker
 
 - Open and Save As use the Windows COM `IFileOpenDialog`/`IFileSaveDialog`

@@ -55,6 +55,18 @@ validation/catalog PR) have **not** started.
   (`assets/icons/file.svg`) instead of the removed `brand-mark.svg`.
   `scripts/generate-icon.ps1` renders the icon assets with Inkscape
   (`INKSCAPE_EXE` override).
+- **Refreshed 0.1.1 screenshots.** All nine tracked images in
+  `docs/screenshots/` were recaptured from the 0.1.1 candidate with isolated
+  configs and made-up sample text (multilingual "Hello, World!" greetings,
+  emoji code snippets and original ASCII cats): the hero pairs an isolated
+  RustyFiles Add-ons preview with rustypad in the shared dark HyperGlass look;
+  the light/dark/Black trio shows the same sample document; HyperGlass appears
+  over an abstract colourful background and over a blurred RustyFiles window;
+  the Russian Settings menu, Russian About dialog and English unsaved prompt
+  were refreshed as well. README captions name the 0.1.1 candidate and the note
+  identifies the sample text and local preview add-on card; the README keeps
+  the lowercase "rustyfiles" wording while `RUSTYFILES_*` environment identifiers
+  remain uppercase.
 - **COM file dialogs and optional RustyFiles picker** (base in `50229b4`,
   refined by local 0.1.1 review/release commits). Open/Save As use COM
   `IFileOpenDialog`/`IFileSaveDialog` on a dedicated STA thread with owner

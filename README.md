@@ -6,25 +6,25 @@
 
 **Lightweight. Native. Simple.**
 
-A small, native plain-text editor for Windows, built in Rust with GPUI as an independent community add-on for [RustyFiles](https://github.com/gelenmedya/rustyfiles). Fast to open, quiet on screen, follows RustyFiles' look live, and protects every document.
+A small, native plain-text editor for Windows, built in Rust with GPUI as an independent community add-on for [rustyfiles](https://github.com/gelenmedya/rustyfiles). Fast to open, quiet on screen, follows rustyfiles' look live, and protects every document.
 
 [![CI](https://github.com/thebefast6239/rustypad/actions/workflows/ci.yml/badge.svg)](https://github.com/thebefast6239/rustypad/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/thebefast6239/rustypad?color=ff7a00)](https://github.com/thebefast6239/rustypad/releases/latest)
 [![Rust](https://img.shields.io/badge/Rust-2024-dea584?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![GPUI](https://img.shields.io/badge/UI-GPUI-c4642d)](https://www.gpui.rs/)
-[![RustyFiles add-on](https://img.shields.io/badge/RustyFiles-add--on-ff7a00)](https://github.com/gelenmedya/rustyfiles)
+[![rustyfiles add-on](https://img.shields.io/badge/rustyfiles-add--on-ff7a00)](https://github.com/gelenmedya/rustyfiles)
 [![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-3b3b3b)](#install)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea043)](LICENSE)
 
-[What's new](#whats-new) · [Install](#install) · [Features](#features) · [Appearance](#appearance) · [Safe files](#safe-files) · [RustyFiles](#rustyfiles-integration) · [Build](#build-from-source) · [Tests](#tests-and-verification) · [Limitations](#limitations) · [Docs](#documentation)
+[What's new](#whats-new) · [Install](#install) · [Features](#features) · [Appearance](#appearance) · [Safe files](#safe-files) · [rustyfiles](#rustyfiles-integration) · [Build](#build-from-source) · [Tests](#tests-and-verification) · [Limitations](#limitations) · [Docs](#documentation)
 
-<a href="docs/screenshots/rustypad-and-rustyfiles.png"><img src="docs/screenshots/rustypad-and-rustyfiles.png" alt="RustyFiles and rustypad side by side with the same dark HyperGlass look" width="900"></a><br>
-<sub>RustyFiles and rustypad side by side, sharing the same dark HyperGlass look. <i>0.1.0, Windows 11.</i></sub>
+<a href="docs/screenshots/rustypad-and-rustyfiles.png"><img src="docs/screenshots/rustypad-and-rustyfiles.png" alt="rustyfiles and rustypad side by side with the same dark HyperGlass look" width="900"></a><br>
+<sub>rustyfiles and rustypad side by side, sharing the same dark HyperGlass look. <i>0.1.1 candidate, Windows 11.</i></sub>
 
 </div>
 
 > [!NOTE]
-> rustypad is an independent MIT project. It is not a RustyFiles fork and is not affiliated with or endorsed by the RustyFiles author. It is listed in the RustyFiles add-on catalog as a community add-on marked **experimental** (0.1.0; every new community add-on starts experimental). The binaries are not code-signed.
+> rustypad is an independent MIT project. It is not a rustyfiles fork and is not affiliated with or endorsed by the rustyfiles author. It is listed in the rustyfiles add-on catalog as a community add-on marked **experimental** (0.1.0; every new community add-on starts experimental). The binaries are not code-signed. Every screenshot shows made-up sample text (a multilingual "Hello, World!", emoji-prefixed code snippets and original ASCII cats); captions name the version it was taken from, and the add-on card in the hero is a local preview entry.
 
 > [!WARNING]
 > **Current status: 0.1.1 release candidate, not published yet.** The repository version is **0.1.1 — Fixes and integration**, committed locally on `main` on top of public release 0.1.0; nothing is pushed, tagged, published or in the catalog yet. Public release [`v0.1.0`](https://github.com/thebefast6239/rustypad/releases/tag/v0.1.0) remains the latest published build. See [What's new](#whats-new) and [Tests and verification](#tests-and-verification).
@@ -33,18 +33,18 @@ A small, native plain-text editor for Windows, built in Rust with GPUI as an ind
 
 | Version | |
 |---|---|
-| **0.1.1** *(candidate)* | Modern COM file dialogs and optional RustyFiles Open/Save picker; symlink/junction-safe saving with `ReplaceFileW` metadata preservation; retarget conflicts; localized link-loop and dialog errors; no environment mutation; new app icon and RustyFiles file icon in the title bar |
-| **0.1.0** | First public release: native GPUI editor, RustyFiles `look.json` live following, Solid/Mica/Mica Alt/Acrylic/HyperGlass materials, English/Russian, safe UTF-8 editing and local recovery. Listed in the RustyFiles add-on catalog |
+| **0.1.1** *(candidate)* | Modern COM file dialogs and optional rustyfiles Open/Save picker; symlink/junction-safe saving with `ReplaceFileW` metadata preservation; retarget conflicts; localized link-loop and dialog errors; no environment mutation; new app icon and rustyfiles file icon in the title bar |
+| **0.1.0** | First public release: native GPUI editor, rustyfiles `look.json` live following, Solid/Mica/Mica Alt/Acrylic/HyperGlass materials, English/Russian, safe UTF-8 editing and local recovery. Listed in the rustyfiles add-on catalog |
 
 ### 0.1.1 — Fixes and integration
 
-This candidate addresses the feedback from the RustyFiles maintainer after 0.1.0 and the findings of two independent review rounds:
+This candidate addresses the feedback from the rustyfiles maintainer after 0.1.0 and the findings of two independent review rounds:
 
 - **Safe saves through links.** Saves resolve symbolic links and directory junctions and update the target in place; the link is never replaced. Existing Windows files use `ReplaceFileW` so creation time, DACL permissions, alternate data streams, hidden and system attributes survive. New files still use a sibling temporary file and rename.
 - **Retarget protection.** If a link is retargeted to another file, a missing target, a directory or a changed junction parent between opening and saving, rustypad reports a conflict and does not write to the new target. Deleted files/links are still reported as deleted. A Save As retarget race shows an error instead of offering Reload into a foreign link.
-- **Modern dialogs.** Open and Save As use COM `IFileOpenDialog`/`IFileSaveDialog` with localized titles and filters. When the user has enabled RustyFiles' optional Open/Save integration, RustyFiles' own picker appears; otherwise the modern standard Windows dialog is shown. Dialog failures show a localized error instead of silently acting like Cancel. See [RustyFiles integration](#rustyfiles-integration).
-- **No environment mutation.** rustypad leaves `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE`, `RUSTYFILES_MULTI_INSTANCE` and `RUSTYFILES_LOOK` untouched, so the optional picker stays in the launching RustyFiles instance/config and isolated profiles remain isolated.
-- **New look in the title bar and on the taskbar.** The application icon is the new dark document with an ember lightning bolt; the top-left brand mark is the official RustyFiles default file icon (`file.svg`).
+- **Modern dialogs.** Open and Save As use COM `IFileOpenDialog`/`IFileSaveDialog` with localized titles and filters. When the user has enabled rustyfiles' optional Open/Save integration, rustyfiles' own picker appears; otherwise the modern standard Windows dialog is shown. Dialog failures show a localized error instead of silently acting like Cancel. See [rustyfiles integration](#rustyfiles-integration).
+- **No environment mutation.** rustypad leaves `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE`, `RUSTYFILES_MULTI_INSTANCE` and `RUSTYFILES_LOOK` untouched, so the optional picker stays in the launching rustyfiles instance/config and isolated profiles remain isolated.
+- **New look in the title bar and on the taskbar.** The application icon is the new dark document with an ember lightning bolt; the top-left brand mark is the official rustyfiles default file icon (`file.svg`).
 
 ### Planned for 0.2.0 (not implemented)
 
@@ -56,15 +56,15 @@ Everything published is on the [releases page](https://github.com/thebefast6239/
 
 | How | What to do |
 |---|---|
-| **RustyFiles add-on** | Open **Settings → Add-ons**, find **rustypad** and press **Install** (catalog currently lists 0.1.0 as experimental). Press **Open** to start it |
+| **rustyfiles add-on** | Open **Settings → Add-ons**, find **rustypad** and press **Install** (catalog currently lists 0.1.0 as experimental). Press **Open** to start it |
 | **Standalone** | Download `rustypad-0.1.1-x64.zip` from the release page (after 0.1.1 is published), unpack `rustypad.exe` and run it. No installer, no administrator rights |
-| **Portable / test copy** | Run `test-addon.bat` to prepare an isolated RustyFiles test stand under `dist\test-addon` without touching your main RustyFiles settings |
+| **Portable / test copy** | Run `test-addon.bat` to prepare an isolated rustyfiles test stand under `dist\test-addon` without touching your main rustyfiles settings |
 
 The program has no Authenticode signature yet: Windows may show "Windows protected your PC" at first start. [SECURITY.md](SECURITY.md) explains security and data handling.
 
-### RustyFiles add-on layout
+### rustyfiles add-on layout
 
-The release ZIP contains exactly `rustypad.exe`, `README.md`, `LICENSE` and `THIRD_PARTY_NOTICES.md` at its root. RustyFiles installs it under `<add-ons folder>\rustypad\<version>\`, keeps `installed.json`, and updates it through the catalog's pinned version, URL, SHA-256 and size. Settings and recovery data stay outside the add-on folder and survive updates and removal.
+The release ZIP contains exactly `rustypad.exe`, `README.md`, `LICENSE` and `THIRD_PARTY_NOTICES.md` at its root. rustyfiles installs it under `<add-ons folder>\rustypad\<version>\`, keeps `installed.json`, and updates it through the catalog's pinned version, URL, SHA-256 and size. Settings and recovery data stay outside the add-on folder and survive updates and removal.
 
 ## Features
 
@@ -74,28 +74,28 @@ The release ZIP contains exactly `rustypad.exe`, `README.md`, `LICENSE` and `THI
 | **Encoding** | UTF-8 with or without BOM; Cyrillic, other Unicode and emoji; CRLF and LF preserved per file; 16 MB limit with explicit refusal |
 | **Safe files** | External-change detection before saving, read-only protection, atomic replacement, `ReplaceFileW` metadata preservation, symlink/junction-aware saving |
 | **Recovery** | Local snapshots of unsaved text survive forced termination, add-on updates and removal |
-| **Appearance** | Live RustyFiles `look.json` following: themes, semantic palette, accent, font, text scaling, language, materials and HyperGlass values |
-| **Materials** | Solid, Mica, Mica Alt, Acrylic (Windows DWM) and HyperGlass through RustyFiles' `rf-glass`, with Acrylic/Solid fallbacks |
-| **Languages** | English and Russian, switched live from RustyFiles; English fallback; document text is never translated |
+| **Appearance** | Live rustyfiles `look.json` following: themes, semantic palette, accent, font, text scaling, language, materials and HyperGlass values |
+| **Materials** | Solid, Mica, Mica Alt, Acrylic (Windows DWM) and HyperGlass through rustyfiles' `rf-glass`, with Acrylic/Solid fallbacks |
+| **Languages** | English and Russian, switched live from rustyfiles; English fallback; document text is never translated |
 | **Quiet** | No Electron/WebView, no accounts, no telemetry, no ads, no background network calls, no registry writes, no self-updater |
 
 ### Appearance
 
-rustypad reads [RustyFiles' `look.json`](docs/ARCHITECTURE.md) at startup and watches it while running. Theme, accent, semantic colours, interface font, text scale, language and material apply live without touching the open document, undo history, selection or cursor.
+rustypad reads [rustyfiles' `look.json`](docs/ARCHITECTURE.md) at startup and watches it while running. Theme, accent, semantic colours, interface font, text scale, language and material apply live without touching the open document, undo history, selection or cursor.
 
 <p align="center">
   <img src="docs/screenshots/rustypad-light.png" alt="rustypad in light theme" width="270">
   <img src="docs/screenshots/rustypad-dark.png" alt="rustypad in dark theme" width="270">
   <img src="docs/screenshots/rustypad-black.png" alt="rustypad in Black theme" width="270"><br>
-  <sub>Light, Dark and pure Black themes with the same minimal chrome. <i>0.1.0, Windows 11.</i></sub>
+  <sub>Light, Dark and pure Black themes with the same minimal chrome and sample document. <i>0.1.1 candidate, Windows 11.</i></sub>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/rustypad-glass.png" alt="rustypad with HyperGlass over a colourful window" width="640"><br>
-  <sub>HyperGlass over a colourful background, using RustyFiles' own rf-glass engine. <i>0.1.0, Windows 11.</i></sub>
+  <img src="docs/screenshots/rustypad-glass.png" alt="rustypad with HyperGlass over a colourful background" width="640"><br>
+  <sub>HyperGlass over a colourful background, using rustyfiles' own rf-glass engine. <i>0.1.1 candidate, Windows 11.</i></sub>
 </p>
 
-- **Follow RustyFiles** is the default: rustypad follows theme, accent, font, text size, language and material from `look.json`.
+- Following rustyfiles is the default: rustypad follows theme, accent, font, text size, language and material from `look.json`.
 - A local theme override (**Settings → Local theme**: System, Light, Dark, Black) is explicit and reversible via **Settings → Follow RustyFiles**. **Black** is opaque pure black with no material or glass.
 - Invalid, empty, missing or future-version `look.json` files never crash the app; the last valid look is kept.
 - HyperGlass adjusts frost, tint, refraction, saturation and surface wash; where it cannot run, Acrylic (or Solid) is used.
@@ -114,7 +114,7 @@ rustypad reads [RustyFiles' `look.json`](docs/ARCHITECTURE.md) at startup and wa
 
 Unsaved text is written to local recovery snapshots in `%LOCALAPPDATA%\rustypad\recovery` (or `<RUSTYPAD_CONFIG_DIR>\recovery`). Snapshots are flushed after ~900 ms of stopped typing and at least every 2 seconds during continuous typing, and synchronously before an unsaved prompt.
 
-If rustypad is terminated (for example by a RustyFiles update or Remove) while text is unsaved, the next start offers **Restore**, **Discard** or **Not Now**. Restore writes and flushes the new document's snapshot before releasing the old snapshot, so even a forced kill right after Restore keeps the text. Snapshots are removed only by exact identity, never by deleting the whole folder; corrupt, future or unrelated files are preserved and stale temporary files from dead processes are salvaged.
+If rustypad is terminated (for example by a rustyfiles update or Remove) while text is unsaved, the next start offers **Restore**, **Discard** or **Not Now**. Restore writes and flushes the new document's snapshot before releasing the old snapshot, so even a forced kill right after Restore keeps the text. Snapshots are removed only by exact identity, never by deleting the whole folder; corrupt, future or unrelated files are preserved and stale temporary files from dead processes are salvaged.
 
 ### Command line
 
@@ -122,20 +122,20 @@ If rustypad is terminated (for example by a RustyFiles update or Remove) while t
 rustypad.exe [--theme system|light|dark|black] [--lang <code|system>] [--open <path>] [--] [file]
 ```
 
-RustyFiles launches add-ons with `--theme` and `--lang` and sets `RUSTYFILES_LOOK` to the path of `look.json`. rustypad accepts unknown future flags quietly, handles spaces and Unicode/Cyrillic paths, and also opens a file path passed as one positional argument.
+rustyfiles launches add-ons with `--theme` and `--lang` and sets `RUSTYFILES_LOOK` to the path of `look.json`. rustypad accepts unknown future flags quietly, handles spaces and Unicode/Cyrillic paths, and also opens a file path passed as one positional argument.
 
-## RustyFiles integration
+## rustyfiles integration
 
-rustypad is built as a RustyFiles add-on and works standalone as well.
+rustypad is built as a rustyfiles add-on and works standalone as well.
 
-- **Look and language:** reads `RUSTYFILES_LOOK` (when set) or `<add-ons folder>\look.json` two folders above the program, and watches it live. The interface language follows the RustyFiles look file or `--lang`.
-- **Add-on lifecycle:** installed, updated and removed by RustyFiles; no `uninstall` argument is needed because rustypad changes nothing outside its own settings and recovery folders. Settings (`%APPDATA%\rustypad\settings.json`) and recovery data survive updates and removal.
-- **Open/Save dialogs:** rustypad uses the standard modern COM dialogs. RustyFiles' optional per-user hook can present its own picker when the user has enabled **"rustyfiles in Open / Save dialogs"**. This hook is not a documented add-on API; when it is disabled or unavailable, the standard modern Windows dialog is used. `RUSTYFILES_WINDOWS_DIALOG=1` and `RUSTYFILES_DIALOG_OFF=1` bypass the hook for testing.
-- **Environment stays untouched:** rustypad does not clear or rewrite `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE`, `RUSTYFILES_MULTI_INSTANCE` or `RUSTYFILES_LOOK`. An isolated RustyFiles instance keeps its picker in its own config/instance group; if no RustyFiles instance is running in that group, RustyFiles' `--pick` helper starts a picker-only process with the same isolated config.
-- **Default text editor:** the desired **RustyFiles → Add-ons → rustypad → Settings → "Use rustypad as the default text editor"** toggle is **not implemented**, because RustyFiles currently has no generic add-on settings or editor-registration API (settings pages are hardcoded for five first-party add-ons). A manual workaround is to choose **Settings → System → Tools → Text editor (F4) → Browse** and select `%LOCALAPPDATA%\rustyfiles-addons\rustypad\current\rustypad.exe`; this works for installed RustyFiles copies only, breaks for portable/isolated copies and versioned paths, and multi-file F4 opens only the first file. rustypad never changes that setting by itself. Details and the upstream proposal are in [docs/INTEGRATION.md](docs/INTEGRATION.md).
+- **Look and language:** reads `RUSTYFILES_LOOK` (when set) or `<add-ons folder>\look.json` two folders above the program, and watches it live. The interface language follows the rustyfiles look file or `--lang`.
+- **Add-on lifecycle:** installed, updated and removed by rustyfiles; no `uninstall` argument is needed because rustypad changes nothing outside its own settings and recovery folders. Settings (`%APPDATA%\rustypad\settings.json`) and recovery data survive updates and removal.
+- **Open/Save dialogs:** rustypad uses the standard modern COM dialogs. rustyfiles' optional per-user hook can present its own picker when the user has enabled **"rustyfiles in Open / Save dialogs"**. This hook is not a documented add-on API; when it is disabled or unavailable, the standard modern Windows dialog is used. `RUSTYFILES_WINDOWS_DIALOG=1` and `RUSTYFILES_DIALOG_OFF=1` bypass the hook for testing.
+- **Environment stays untouched:** rustypad does not clear or rewrite `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE`, `RUSTYFILES_MULTI_INSTANCE` or `RUSTYFILES_LOOK`. An isolated rustyfiles instance keeps its picker in its own config/instance group; if no rustyfiles instance is running in that group, rustyfiles' `--pick` helper starts a picker-only process with the same isolated config.
+- **Default text editor:** the desired **rustyfiles → Add-ons → rustypad → Settings → "Use rustypad as the default text editor"** toggle is **not implemented**, because rustyfiles currently has no generic add-on settings or editor-registration API (settings pages are hardcoded for five first-party add-ons). A manual workaround is to choose **Settings → System → Tools → Text editor (F4) → Browse** and select `%LOCALAPPDATA%\rustyfiles-addons\rustypad\current\rustypad.exe`; this works for installed rustyfiles copies only, breaks for portable/isolated copies and versioned paths, and multi-file F4 opens only the first file. rustypad never changes that setting by itself. Details and the upstream proposal are in [docs/INTEGRATION.md](docs/INTEGRATION.md).
 
 > [!IMPORTANT]
-> The RustyFiles picker and the `current` junction layout are not documented add-on APIs. They are used as the upstream application provides them and may change. See [docs/INTEGRATION.md](docs/INTEGRATION.md) and [docs/UPSTREAM_TRACKING.md](docs/UPSTREAM_TRACKING.md).
+> The rustyfiles picker and the `current` junction layout are not documented add-on APIs. They are used as the upstream application provides them and may change. See [docs/INTEGRATION.md](docs/INTEGRATION.md) and [docs/UPSTREAM_TRACKING.md](docs/UPSTREAM_TRACKING.md).
 
 ## Build from source
 
@@ -161,12 +161,12 @@ Helper scripts (double-click friendly, safe to rerun):
 | `check.bat` | fmt, check, clippy, tests, debug + release builds, `cargo audit` 0.23.0 |
 | `build.bat` | Release build |
 | `package.bat` | Builds the local catalog-shaped ZIP, `.sha256`, icon and manifest under `dist\` |
-| `test-addon.bat` | Isolated RustyFiles test stand under `dist\test-addon` |
+| `test-addon.bat` | Isolated rustyfiles test stand under `dist\test-addon` |
 | `test-addon-lifecycle.bat` | Owner-guided isolated install/Open/Remove/recovery/update simulation |
 | `test-recovery-e2e.bat` | Automated real-process recovery check with Win32 window messages |
 | `addon-check.bat` | Local readiness report |
 
-The crate is split into desktop modules (`document`, `file_io`, `file_dialog`, `look`, `theme`, `materials`, `settings`, `recovery`, `i18n`, `cli`, `app`) with non-UI logic kept testable. GPUI 0.3.0 comes from crates.io; `rf-glass` is pinned to RustyFiles' audited commit and `vendor/gpui_renderer_d3d11` carries the single-line composition patch needed by HyperGlass. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The crate is split into desktop modules (`document`, `file_io`, `file_dialog`, `look`, `theme`, `materials`, `settings`, `recovery`, `i18n`, `cli`, `app`) with non-UI logic kept testable. GPUI 0.3.0 comes from crates.io; `rf-glass` is pinned to rustyfiles' audited commit and `vendor/gpui_renderer_d3d11` carries the single-line composition patch needed by HyperGlass. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Tests and verification
 
@@ -181,9 +181,9 @@ The crate is split into desktop modules (`document`, `file_io`, `file_dialog`, `
 | `addon-check.bat` | Stage A PASS; Stages B/C pending a real public 0.1.1 release and generated artifacts |
 | Independent review | Round 1 on `50229b4`: APPROVE WITH FIXES (MEDIUM retarget bug + stale version/docs); round 2 on full candidate: APPROVE WITH FIXES (no BLOCKER/HIGH; documentation findings + fingerprint hardening); findings fixed; delta re-review confirmed |
 
-**Live checks on 2026-12-28** (isolated configs; evidence in `.agent/reports/`, not tracked): RustyFiles picker with hook enabled (Open EN/RU, Save As, overwrite prompt, opening an existing file, Cancel and focus restoration, Unicode + spaces, recovery during an open dialog, isolated env opens picker-only process in the isolated profile); standard modern Windows dialog with the hook disabled; recovered text after kill; isolated RustyFiles stand with public 0.1.0 install, local manifest simulation to local 0.1.1 (settings/recovery preserved, old version removed), Open/restore, Remove with unsaved text, standalone recovery/save and live `look.json` theme switch.
+**Live checks on 2026-12-28** (isolated configs; evidence in `.agent/reports/`, not tracked): rustyfiles picker with hook enabled (Open EN/RU, Save As, overwrite prompt, opening an existing file, Cancel and focus restoration, Unicode + spaces, recovery during an open dialog, isolated env opens picker-only process in the isolated profile); standard modern Windows dialog with the hook disabled; recovered text after kill; isolated rustyfiles stand with public 0.1.0 install, local manifest simulation to local 0.1.1 (settings/recovery preserved, old version removed), Open/restore, Remove with unsaved text, standalone recovery/save and live `look.json` theme switch.
 
-**Not yet verified:** the 11 symlink tests have not run in CI or with Developer Mode/elevated locally; real public 0.1.0 → public 0.1.1 update; live RustyFiles-unavailable fallback (source-verified DLL fallback to standard dialog); injected COM dialog failure; standard Windows dialog Unicode path; full interactive `test-addon-lifecycle.bat`; DPI 125/150%, physical Cyrillic/IME, full appearance click-through, forced GPU failure/old Windows fallback and ARM64. The local package hash/size is never a catalog value.
+**Not yet verified:** the 11 symlink tests have not run in CI or with Developer Mode/elevated locally; real public 0.1.0 → public 0.1.1 update; live rustyfiles-unavailable fallback (source-verified DLL fallback to standard dialog); injected COM dialog failure; standard Windows dialog Unicode path; full interactive `test-addon-lifecycle.bat`; DPI 125/150%, physical Cyrillic/IME, full appearance click-through, forced GPU failure/old Windows fallback and ARM64. The local package hash/size is never a catalog value.
 
 ## Limitations
 
@@ -191,7 +191,7 @@ The crate is split into desktop modules (`document`, `file_io`, `file_dialog`, `
 - UTF-8 (with or without BOM) only; UTF-16/UTF-32 and legacy encodings are refused without conversion. Files larger than 16 MB are refused.
 - Existing-file metadata preservation covers creation time, DACL, ADS, hidden and system attributes; EFS/encryption/compression/owner/SACL are not preserved or verified, and hard links are broken by `ReplaceFileW`.
 - Link-swap, external-change and new-file rename races are narrowed by re-checking before replacement but remain best-effort; a kept 1175-1177 temporary file inherits the folder's ACL.
-- RustyFiles add-on settings / default-editor toggle is not available upstream; the manual `text_editor_path` workaround has the limitations above.
+- rustyfiles add-on settings / default-editor toggle is not available upstream; the manual `text_editor_path` workaround has the limitations above.
 - Windows 11 x64 is the target and only verified platform. ARM64, macOS and Linux are not provided. Binaries are not code-signed.
 
 ## Your data
@@ -200,24 +200,24 @@ The crate is split into desktop modules (`document`, `file_io`, `file_dialog`, `
 - Recovery: `%LOCALAPPDATA%\rustypad\recovery\recovery-<pid>-<stamp>.json` (unsaved text only, while modified).
 - `RUSTYPAD_CONFIG_DIR` redirects settings and recovery for tests; `RUSTYFILES_LOOK`/`look.json` is read-only to rustypad.
 - **No network access, no telemetry, no ads, no accounts, no self-updater.** No registry writes, no autostart entries, no file associations, no administrator requests. Document contents never appear in logs, settings or error messages; recovery snapshots are the only place document text is stored.
-- rustypad keeps nothing inside the versioned add-on folder and never modifies RustyFiles settings or Windows file associations. See [SECURITY.md](SECURITY.md).
+- rustypad keeps nothing inside the versioned add-on folder and never modifies rustyfiles settings or Windows file associations. See [SECURITY.md](SECURITY.md).
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Modules, look.json contract, materials, file safety, dialogs, recovery |
-| [INTEGRATION.md](docs/INTEGRATION.md) | RustyFiles contract, picker/dialog research, editor integration status |
+| [INTEGRATION.md](docs/INTEGRATION.md) | rustyfiles contract, picker/dialog research, editor integration status |
 | [PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | Verified state, review history, live/stand evidence, pending items |
 | [ROADMAP.md](docs/ROADMAP.md) | 0.1.0, 0.1.1, 0.2.0 and later plans |
 | [RELEASE.md](docs/RELEASE.md) | Release stages, CI/release workflow, catalog update procedure |
 | [ADDON_COMPLIANCE.md](docs/ADDON_COMPLIANCE.md) | Requirement-by-requirement add-on audit |
 | [ADDON_SUBMISSION.md](docs/ADDON_SUBMISSION.md) | Catalog submission record and 0.1.1 PR draft |
-| [UPSTREAM_TRACKING.md](docs/UPSTREAM_TRACKING.md) | Audited RustyFiles revisions and contract tracking |
+| [UPSTREAM_TRACKING.md](docs/UPSTREAM_TRACKING.md) | Audited rustyfiles revisions and contract tracking |
 | [CHANGELOG.md](CHANGELOG.md) | Version history |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Dependency licenses and notices |
 | [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Contributing, security and community |
 
 ## License
 
-[MIT](LICENSE). rustypad is an independent community project, not affiliated with or endorsed by the RustyFiles author.
+[MIT](LICENSE). rustypad is an independent community project, not affiliated with or endorsed by the rustyfiles author.
