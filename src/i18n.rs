@@ -179,6 +179,10 @@ pub enum Key {
     ErrorSaveTitle,
     /// Couldn't reload file title.
     ErrorReloadTitle,
+    /// File dialog failure title.
+    FileDialogErrorTitle,
+    /// File dialog failure message.
+    FileDialogErrorMessage,
     /// Unsaved dialog body.
     UnsavedMessage,
     /// Modified externally conflict title.
@@ -257,6 +261,8 @@ impl Key {
         Key::ErrorOpenTitle,
         Key::ErrorSaveTitle,
         Key::ErrorReloadTitle,
+        Key::FileDialogErrorTitle,
+        Key::FileDialogErrorMessage,
         Key::UnsavedMessage,
         Key::ConflictModifiedTitle,
         Key::ConflictDeletedTitle,
@@ -404,6 +410,14 @@ pub fn text(language: Language, key: Key) -> &'static str {
         (Ru, ErrorSaveTitle) => "Не удалось сохранить файл",
         (En, ErrorReloadTitle) => "Couldn't reload file",
         (Ru, ErrorReloadTitle) => "Не удалось загрузить файл",
+        (En, FileDialogErrorTitle) => "File dialog could not be opened",
+        (Ru, FileDialogErrorTitle) => "Не удалось открыть диалог выбора файла",
+        (En, FileDialogErrorMessage) => {
+            "rustypad couldn't open the system file dialog. Nothing was opened or saved, and your document is unchanged. Try again."
+        }
+        (Ru, FileDialogErrorMessage) => {
+            "rustypad не смог открыть системный диалог выбора файла. Ничего не было открыто или сохранено, документ не изменён. Попробуйте снова."
+        }
         (En, UnsavedMessage) => "Your changes will be lost if you don't save them.",
         (Ru, UnsavedMessage) => "Если не сохранить изменения, они будут потеряны.",
         (En, ConflictModifiedTitle) => "File changed on disk",
@@ -485,6 +499,20 @@ pub fn conflict_retargeted_message(language: Language, name: &str) -> String {
     }
 }
 
+/// Save As error message when the chosen destination link was retargeted while
+/// rustypad was preparing to save. Reloading that link would replace the
+/// current document, so no reload action is offered.
+pub fn save_as_retargeted_message(language: Language, name: &str) -> String {
+    match language {
+        Language::En => format!(
+            "\"{name}\" is a symbolic link whose target changed while rustypad was preparing to save it.\n\nrustypad did not write anything to the new target, and your document is unchanged. The link may have been changed by another program. Choose Save As again to pick another destination."
+        ),
+        Language::Ru => format!(
+            "Файл «{name}» — это символическая ссылка, цель которой изменилась, пока rustypad готовился к сохранению.\n\nrustypad ничего не записал в новую цель, документ не изменён. Возможно, ссылку изменила другая программа. Снова выберите «Сохранить как», чтобы указать другое место."
+        ),
+    }
+}
+
 /// Recovery dialog message.
 pub fn recovery_message(language: Language, original_path: Option<&str>) -> String {
     let mut message = text(language, Key::RecoveryMessage).to_string();
@@ -535,6 +563,10 @@ pub fn read_error_message(language: Language, error: &ReadFileError) -> String {
             ReadFileError::IsDirectory(path) => {
                 format!("Это папка, а не текстовый файл.\n\n{}", path.display())
             }
+            ReadFileError::SymlinkLoop(path) => format!(
+                "Этот путь — символическая ссылка, которая указывает сама на себя или образует цикл.\n\n{}\n\nrustypad не стал открывать файл и не трогал ни ссылку, ни её цели. Исправьте или удалите ссылку в Проводнике и попробуйте снова.",
+                path.display()
+            ),
             ReadFileError::TooLarge { path, size } => format!(
                 "Файл слишком большой, чтобы открыть его безопасно.\n\n{}\n\nЕго размер — {size} байт; текущий предел — {MAX_FILE_SIZE_LABEL}. Файл не загружался и остался нетронутым.",
                 path.display()
@@ -703,6 +735,23 @@ mod tests {
             conflict_retargeted_message(Language::En, "a.txt"),
             conflict_retargeted_message(Language::Ru, "a.txt")
         );
+        let save_as_retargeted = save_as_retargeted_message(Language::En, "chosen-link.txt");
+        assert!(save_as_retargeted.contains("chosen-link.txt"));
+        assert!(save_as_retargeted.contains("did not write anything"));
+        assert!(!save_as_retargeted.contains("opened"));
+        assert_ne!(
+            save_as_retargeted_message(Language::En, "a.txt"),
+            save_as_retargeted_message(Language::Ru, "a.txt")
+        );
+        let read_loop = ReadFileError::SymlinkLoop(path.clone());
+        assert!(read_error_message(Language::En, &read_loop).contains("symbolic link"));
+        assert!(read_error_message(Language::Ru, &read_loop).contains("цикл"));
+        assert_ne!(
+            text(Language::En, Key::FileDialogErrorTitle),
+            text(Language::Ru, Key::FileDialogErrorTitle)
+        );
+        assert!(text(Language::En, Key::FileDialogErrorMessage).contains("unchanged"));
+        assert!(text(Language::Ru, Key::FileDialogErrorMessage).contains("не изменён"));
         let temp = std::path::PathBuf::from(r"C:\Notes\.файл.txt.rustypad-1-0.tmp");
         for error in [
             SaveError::SymlinkLoop(path.clone()),

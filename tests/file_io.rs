@@ -160,6 +160,37 @@ fn a_missing_file_is_reported_as_not_found() {
 }
 
 #[test]
+fn same_file_path_compares_missing_paths_case_insensitively_only_on_windows() {
+    let dir = TempDir::new("same-file-missing");
+    let upper = dir.join("Missing.TXT");
+    let lower = dir.join("missing.txt");
+    let other = dir.join("other.txt");
+
+    assert!(!upper.exists(), "the fixture path must be missing");
+    assert!(!lower.exists(), "the fixture path must be missing");
+    #[cfg(windows)]
+    {
+        assert!(same_file_path(&upper, &lower));
+        assert!(!same_file_path(&upper, &other));
+    }
+    #[cfg(not(windows))]
+    {
+        assert!(!same_file_path(&upper, &lower));
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn same_file_path_compares_existing_case_aliases_by_canonical_identity() {
+    let dir = TempDir::new("same-file-existing");
+    let real = dir.join("Note.txt");
+    fs::write(&real, "x").unwrap();
+    let alias = dir.join("NOTE.TXT");
+    assert!(same_file_path(&real, &alias));
+    assert!(same_file_path(&alias, &real));
+}
+
+#[test]
 fn a_directory_is_not_opened_as_a_document() {
     let dir = TempDir::new("directory");
     let error = read_text_file(dir.path()).unwrap_err();
@@ -612,6 +643,42 @@ fn junction_directories_are_followed_for_new_and_existing_files() {
     assert_eq!(fs::read_dir(&real).unwrap().count(), 1);
 }
 
+#[cfg(windows)]
+#[test]
+fn a_junction_retargeted_to_a_folder_without_the_file_is_a_conflict() {
+    let dir = TempDir::new("junction-retarget-missing");
+    let old = dir.join("old");
+    let new = dir.join("new");
+    fs::create_dir(&old).unwrap();
+    fs::create_dir(&new).unwrap();
+    let old_note = old.join("note.txt");
+    let new_note = new.join("note.txt");
+    fs::write(&old_note, "original\n").unwrap();
+    let junction = dir.join("junction");
+    create_junction(&junction, &old);
+    let via_junction = junction.join("note.txt");
+    let loaded = read_text_file(&via_junction).unwrap();
+
+    fs::remove_dir(&junction).unwrap();
+    create_junction(&junction, &new);
+
+    let error = write_text_file(
+        &via_junction,
+        "new content\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::Match(&loaded.fingerprint),
+    )
+    .unwrap_err();
+    assert_eq!(error, SaveError::Conflict(ConflictKind::Retargeted));
+    assert!(
+        !new_note.exists(),
+        "the new folder must not receive the file"
+    );
+    assert_eq!(fs::read_to_string(&old_note).unwrap(), "original\n");
+    assert!(junction.is_dir());
+}
+
 #[test]
 fn hard_link_alias_keeps_the_old_content_when_the_saved_name_is_replaced() {
     let dir = TempDir::new("hardlink");
@@ -657,7 +724,7 @@ fn windows_replace_preserves_hidden_ads_acl_and_creation_time() {
     };
     use windows::Win32::Security::{DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR};
     use windows::Win32::Storage::FileSystem::{
-        FILE_ATTRIBUTE_HIDDEN, FILE_FLAGS_AND_ATTRIBUTES, SetFileAttributesW,
+        FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, FILE_FLAGS_AND_ATTRIBUTES, SetFileAttributesW,
     };
     use windows::core::{PCWSTR, PWSTR};
 
@@ -735,7 +802,10 @@ fn windows_replace_preserves_hidden_ads_acl_and_creation_time() {
     .unwrap();
     let created_before = fs::metadata(&path).unwrap().created().unwrap();
     let attributes_before = fs::metadata(&path).unwrap().file_attributes();
-    set_attributes(&path, attributes_before | FILE_ATTRIBUTE_HIDDEN.0);
+    set_attributes(
+        &path,
+        attributes_before | FILE_ATTRIBUTE_HIDDEN.0 | FILE_ATTRIBUTE_SYSTEM.0,
+    );
 
     let stream = format!("{}:rustypad-test", path.display());
     fs::write(&stream, b"alternate stream data").unwrap();
@@ -777,6 +847,11 @@ fn windows_replace_preserves_hidden_ads_acl_and_creation_time() {
         0,
         "ReplaceFileW must preserve the hidden attribute"
     );
+    assert_ne!(
+        meta.file_attributes() & FILE_ATTRIBUTE_SYSTEM.0,
+        0,
+        "ReplaceFileW must preserve the system attribute"
+    );
     assert_eq!(
         dacl_sddl(&path),
         sddl_before,
@@ -793,7 +868,10 @@ fn windows_replace_preserves_hidden_ads_acl_and_creation_time() {
         .collect();
     assert_eq!(names, vec![std::ffi::OsString::from("preserved.txt")]);
 
-    set_attributes(&path, attributes_before & !FILE_ATTRIBUTE_HIDDEN.0);
+    set_attributes(
+        &path,
+        attributes_before & !(FILE_ATTRIBUTE_HIDDEN.0 | FILE_ATTRIBUTE_SYSTEM.0),
+    );
 }
 
 #[test]
@@ -1043,6 +1121,114 @@ fn a_retargeted_symlink_is_a_conflict_and_the_new_target_is_not_written() {
 }
 
 #[test]
+fn a_symlink_retargeted_to_a_missing_file_is_a_conflict() {
+    let dir = TempDir::new("symlink-retarget-missing");
+    let first = dir.join("first.txt");
+    let missing = dir.join("missing.txt");
+    fs::write(&first, "original\n").unwrap();
+    let link = dir.join("link.txt");
+    if !file_symlink_or_skip(&first, &link, "symlink retarget to missing") {
+        return;
+    }
+    let loaded = read_text_file(&link).unwrap();
+    fs::remove_file(&link).unwrap();
+    create_file_symlink(&missing, &link).unwrap();
+
+    let error = write_text_file(
+        &link,
+        "new content\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::Match(&loaded.fingerprint),
+    )
+    .unwrap_err();
+    assert_eq!(error, SaveError::Conflict(ConflictKind::Retargeted));
+    assert!(
+        !missing.exists(),
+        "the new unexpected target must not be created by Save Again"
+    );
+    assert_eq!(fs::read_to_string(&first).unwrap(), "original\n");
+    assert!(
+        fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read_link(&link).unwrap(), missing);
+    assert_eq!(
+        fs::read_dir(dir.path()).unwrap().count(),
+        2,
+        "no temporary files are left behind"
+    );
+}
+
+#[test]
+fn a_symlink_retargeted_to_a_directory_is_a_conflict() {
+    let dir = TempDir::new("symlink-retarget-dir");
+    let first = dir.join("first.txt");
+    let folder = dir.join("folder");
+    fs::write(&first, "original\n").unwrap();
+    let link = dir.join("link.txt");
+    if !file_symlink_or_skip(&first, &link, "symlink retarget to directory") {
+        return;
+    }
+    let loaded = read_text_file(&link).unwrap();
+    fs::remove_file(&link).unwrap();
+    // Point at the future directory while it is still missing, then create it,
+    // so the link creation does not depend on file-vs-directory validation.
+    create_file_symlink(&folder, &link).unwrap();
+    fs::create_dir(&folder).unwrap();
+
+    let error = write_text_file(
+        &link,
+        "new content\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::Match(&loaded.fingerprint),
+    )
+    .unwrap_err();
+    assert_eq!(error, SaveError::Conflict(ConflictKind::Retargeted));
+    assert_eq!(fs::read_to_string(&first).unwrap(), "original\n");
+    assert!(folder.is_dir());
+    assert!(
+        fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(fs::read_link(&link).unwrap(), folder);
+}
+
+#[test]
+fn a_deleted_symlink_is_reported_as_deleted_not_retargeted() {
+    let dir = TempDir::new("symlink-deleted");
+    let real = dir.join("real.txt");
+    fs::write(&real, "keep\n").unwrap();
+    let link = dir.join("link.txt");
+    if !file_symlink_or_skip(&real, &link, "deleted symlink") {
+        return;
+    }
+    let loaded = read_text_file(&link).unwrap();
+    fs::remove_file(&link).unwrap();
+
+    let error = write_text_file(
+        &link,
+        "new content\n",
+        LineEnding::Lf,
+        TextEncoding::Utf8,
+        SaveExpectation::Match(&loaded.fingerprint),
+    )
+    .unwrap_err();
+    assert_eq!(error, SaveError::Conflict(ConflictKind::DeletedExternally));
+    assert!(
+        fs::symlink_metadata(&link).is_err(),
+        "a deleted link must not be recreated by a regular save"
+    );
+    assert_eq!(fs::read_to_string(&real).unwrap(), "keep\n");
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
 #[allow(
     clippy::permissions_set_readonly_false,
     reason = "clears the read-only attribute so the temporary directory can be removed"
@@ -1187,6 +1373,10 @@ fn a_symlink_loop_is_rejected_and_links_are_left_untouched() {
         return;
     }
     create_file_symlink(&first, &second).unwrap();
+
+    let read_error = read_text_file(&first).unwrap_err();
+    assert_eq!(read_error, ReadFileError::SymlinkLoop(first.clone()));
+    assert!(!read_error.user_message().is_empty());
 
     let error = write_text_file(
         &first,

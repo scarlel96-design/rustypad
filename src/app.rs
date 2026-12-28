@@ -958,17 +958,27 @@ impl Editor {
             let _ = cx.update(|window, cx| {
                 let _ = this.update(cx, |this, cx| {
                     this.picker_busy = false;
-                    if let Some(path) = picked {
-                        this.request_action(PendingAction::OpenPath(path), window, cx);
-                    } else {
-                        this.refocus_editor(window, cx);
-                        cx.notify();
+                    match picked {
+                        Ok(Some(path)) => {
+                            this.request_action(PendingAction::OpenPath(path), window, cx);
+                        }
+                        Ok(None) => {
+                            this.refocus_editor(window, cx);
+                            cx.notify();
+                        }
+                        Err(_) => this.show_file_dialog_error(window, cx),
                     }
                 });
             });
         })
         .detach();
         cx.notify();
+    }
+
+    fn show_file_dialog_error(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let title = i18n::text(self.language, Key::FileDialogErrorTitle).to_string();
+        let message = i18n::text(self.language, Key::FileDialogErrorMessage).to_string();
+        self.show_error(&title, message, window, cx);
     }
 
     fn begin_save_as(
@@ -1008,11 +1018,12 @@ impl Editor {
                 let _ = this.update(cx, |this, cx| {
                     this.picker_busy = false;
                     match picked {
-                        Some(path) => this.save_to_chosen_path(path, continuation, window, cx),
-                        None => {
+                        Ok(Some(path)) => this.save_to_chosen_path(path, continuation, window, cx),
+                        Ok(None) => {
                             this.refocus_editor(window, cx);
                             cx.notify();
                         }
+                        Err(_) => this.show_file_dialog_error(window, cx),
                     }
                 });
             });
@@ -1092,6 +1103,13 @@ impl Editor {
         same_file_path(current, candidate)
     }
 
+    /// Whether `path` is the exact stored path of the open document. A
+    /// retargeted link for any other path came from a Save As destination, so
+    /// reloading it would replace the current document.
+    fn is_open_document_path(&self, path: &Path) -> bool {
+        self.document.path.as_deref() == Some(path)
+    }
+
     fn write_path(
         &mut self,
         path: PathBuf,
@@ -1135,6 +1153,19 @@ impl Editor {
         cx: &mut Context<Self>,
     ) {
         if let Some(kind) = error.conflict_kind() {
+            if kind == ConflictKind::Retargeted && !self.is_open_document_path(&path) {
+                // The chosen Save As link changed while saving. Reloading it
+                // would load that link's target into the current document and
+                // discard edits, so only report the error.
+                let title = i18n::text(self.language, Key::ErrorSaveTitle).to_string();
+                let name = path.file_name().map_or_else(
+                    || path.display().to_string(),
+                    |name| name.to_string_lossy().into_owned(),
+                );
+                let message = i18n::save_as_retargeted_message(self.language, &name);
+                self.show_error(&title, message, window, cx);
+                return;
+            }
             self.open_dialog(
                 Dialog::Conflict {
                     path,
@@ -2337,11 +2368,6 @@ fn styled_button(
 
 /// Starts the rustypad desktop application.
 pub fn run() {
-    // RustyFiles' optional Open/Save picker hook spawns `rustyfiles.exe --pick`
-    // with this process's environment. Clear inherited instance-isolation
-    // variables once, before any threads start, so the picker reaches the
-    // normal RustyFiles session instead of an isolated test or instance group.
-    file_dialog::use_default_picker_session();
     let startup = parse_startup_args(std::env::args_os().skip(1));
     let settings = Settings::load();
     let exe_path = std::env::current_exe().ok();

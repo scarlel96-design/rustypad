@@ -10,15 +10,52 @@
 //! shown. (That integration is not a documented add-on API; rustypad simply
 //! uses the standard Windows dialogs.)
 //!
+//! That optional hook runs inside this process and inherits its environment
+//! unchanged. rustypad does not clear or rewrite RustyFiles instance-isolation
+//! variables, so picker routing stays in the launching RustyFiles instance or
+//! configuration; `RUSTYFILES_LOOK` is read normally as inherited.
+//!
 //! Each dialog runs on a dedicated STA thread while the caller waits on a GPUI
-//! background task, keeping the UI thread free. On non-Windows targets the
-//! functions return `None` until native macOS/Linux pickers are added.
+//! background task, keeping the UI thread free. `Ok(None)` means the user
+//! cancelled. Failures to initialize COM, create, configure or show the
+//! dialog, or read its result are reported as [`FileDialogError`]. On
+//! non-Windows targets the functions return `Ok(None)` until native
+//! macOS/Linux pickers are added.
+
+use thiserror::Error;
+
+/// Why a native file dialog could not be completed.
+///
+/// This is only for genuine failures; the user cancelling a dialog is
+/// `Ok(None)`. The detail is a short technical description (never document
+/// contents).
+#[derive(Clone, Debug, Error, PartialEq, Eq)]
+#[error("{detail}")]
+pub struct FileDialogError {
+    detail: String,
+}
+
+impl FileDialogError {
+    /// Creates an error with a short technical description.
+    pub fn new(detail: impl Into<String>) -> Self {
+        Self {
+            detail: detail.into(),
+        }
+    }
+
+    /// Short technical description for diagnostics.
+    pub fn detail(&self) -> &str {
+        &self.detail
+    }
+}
 
 #[cfg(windows)]
 mod imp {
     use std::ffi::{OsString, c_void};
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
     use std::path::{Path, PathBuf};
+
+    use super::FileDialogError;
 
     use windows::Win32::Foundation::HWND;
     use windows::Win32::System::Com::{
@@ -99,31 +136,59 @@ mod imp {
             .collect()
     }
 
+    /// Calls `CoUninitialize` when dropped after a successful
+    /// `CoInitializeEx` on this same thread.
+    struct ComGuard;
+
+    impl Drop for ComGuard {
+        fn drop(&mut self) {
+            // SAFETY: Constructed only after `CoInitializeEx` succeeded on
+            // this thread, and it is dropped exactly once.
+            unsafe { CoUninitialize() };
+        }
+    }
+
     fn owner_hwnd(owner: Option<isize>) -> Option<HWND> {
         owner.map(|raw| HWND(raw as *mut c_void))
     }
 
+    /// `HRESULT_FROM_WIN32(ERROR_CANCELLED)`: the user closed or cancelled the
+    /// dialog.
+    const HRESULT_CANCELLED: u32 = 0x8007_04C7;
+
+    fn is_dialog_cancelled(error: &windows::core::Error) -> bool {
+        error.code().0 as u32 == HRESULT_CANCELLED
+    }
+
     /// Runs `f` on a fresh STA thread with COM initialized.
-    fn on_sta_thread(f: impl FnOnce() -> Option<PathBuf> + Send + 'static) -> Option<PathBuf> {
+    fn on_sta_thread(
+        f: impl FnOnce() -> Result<Option<PathBuf>, FileDialogError> + Send + 'static,
+    ) -> Result<Option<PathBuf>, FileDialogError> {
         let worker = std::thread::Builder::new()
             .name("rustypad-file-dialog".to_string())
             .spawn(move || {
                 // SAFETY: This is a fresh thread that does not use COM before
-                // this call. A successful CoInitializeEx must be balanced by
-                // CoUninitialize before the thread exits.
-                unsafe {
-                    let init =
-                        CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-                    if init.is_err() {
-                        return None;
-                    }
-                    let result = f();
-                    CoUninitialize();
-                    result
+                // this call. A successful `CoInitializeEx` is balanced by the
+                // `ComGuard` before the thread exits or unwinds.
+                let init = unsafe {
+                    CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)
+                };
+                if init.is_err() {
+                    return Err(FileDialogError::new(format!(
+                        "CoInitializeEx failed (0x{:08X}): {}",
+                        init.0,
+                        init.message()
+                    )));
                 }
+                let _com = ComGuard;
+                f()
             })
-            .ok()?;
-        worker.join().ok().flatten()
+            .map_err(|error| {
+                FileDialogError::new(format!("could not start the file dialog thread: {error}"))
+            })?;
+        worker
+            .join()
+            .map_err(|_| FileDialogError::new("the file dialog thread stopped unexpectedly"))?
     }
 
     /// Applies the localized title, filters, initial folder/file name, and
@@ -180,22 +245,25 @@ mod imp {
     }
 
     /// Reads the selected filesystem path from a shell item.
-    fn item_path(item: &IShellItem) -> Option<PathBuf> {
+    fn item_path(item: &IShellItem) -> Result<PathBuf, FileDialogError> {
         // SAFETY: `item` is a valid shell item. A successful
         // `GetDisplayName` returns a NUL-terminated UTF-16 string allocated
         // with the COM task allocator, freed below.
-        let name: PWSTR = unsafe { item.GetDisplayName(SIGDN_FILESYSPATH) }.ok()?;
+        let name: PWSTR = unsafe { item.GetDisplayName(SIGDN_FILESYSPATH) }
+            .map_err(|error| FileDialogError::new(format!("GetDisplayName failed: {error}")))?;
         // SAFETY: `name` is a valid NUL-terminated COM-allocated string until
         // `CoTaskMemFree`; it is copied before being freed.
         unsafe {
             let units = name.as_wide();
-            let path = if units.is_empty() {
-                None
+            let result = if units.is_empty() {
+                Err(FileDialogError::new(
+                    "the file dialog returned an empty path",
+                ))
             } else {
-                Some(PathBuf::from(OsString::from_wide(units)))
+                Ok(PathBuf::from(OsString::from_wide(units)))
             };
             CoTaskMemFree(Some(name.0 as *const c_void));
-            path
+            result
         }
     }
 
@@ -205,7 +273,7 @@ mod imp {
         title: String,
         text_filter_label: String,
         all_files_label: String,
-    ) -> Option<PathBuf> {
+    ) -> Result<Option<PathBuf>, FileDialogError> {
         on_sta_thread(move || run_open(owner, start_dir, title, text_filter_label, all_files_label))
     }
 
@@ -215,11 +283,13 @@ mod imp {
         title: String,
         text_filter_label: String,
         all_files_label: String,
-    ) -> Option<PathBuf> {
+    ) -> Result<Option<PathBuf>, FileDialogError> {
         // SAFETY: COM is initialized on this STA thread. `CoCreateInstance`
-        // creates the standard File Open dialog; a failure returns no path.
+        // creates the standard File Open dialog.
         let dialog: IFileOpenDialog =
-            unsafe { CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) }.ok()?;
+            unsafe { CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) }.map_err(
+                |error| FileDialogError::new(format!("CoCreateInstance failed: {error}")),
+            )?;
         let filters = [
             Filter::new(&text_filter_label, TEXT_FILTER_SPEC),
             Filter::new(&all_files_label, ALL_FILES_SPEC),
@@ -227,7 +297,7 @@ mod imp {
         let options = FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR;
         // SAFETY: COM is initialized on this STA thread and `dialog` is a
         // valid IFileOpenDialog proxy created on this thread.
-        if unsafe {
+        unsafe {
             configure_dialog(
                 &dialog,
                 &title,
@@ -237,20 +307,26 @@ mod imp {
                 options,
             )
         }
-        .is_err()
-        {
-            return None;
-        }
+        .map_err(|error| {
+            FileDialogError::new(format!("configuring the Open dialog failed: {error}"))
+        })?;
         // SAFETY: `dialog` is a valid dialog proxy on this thread. `Show`
         // blocks modally until the user accepts or cancels; on cancel it
-        // returns `HRESULT_FROM_WIN32(ERROR_CANCELLED)`, treated as no pick.
-        if unsafe { dialog.Show(owner_hwnd(owner)) }.is_err() {
-            return None;
+        // returns `HRESULT_FROM_WIN32(ERROR_CANCELLED)`, treated as `Ok(None)`.
+        match unsafe { dialog.Show(owner_hwnd(owner)) } {
+            Ok(()) => {}
+            Err(error) if is_dialog_cancelled(&error) => return Ok(None),
+            Err(error) => {
+                return Err(FileDialogError::new(format!(
+                    "showing the Open dialog failed: {error}"
+                )));
+            }
         }
         // SAFETY: `Show` succeeded, so the dialog holds a result, and
         // `dialog` is a valid proxy on this STA thread.
-        let item = unsafe { dialog.GetResult() }.ok()?;
-        item_path(&item)
+        let item = unsafe { dialog.GetResult() }
+            .map_err(|error| FileDialogError::new(format!("GetResult failed: {error}")))?;
+        item_path(&item).map(Some)
     }
 
     pub fn pick_save(
@@ -259,7 +335,7 @@ mod imp {
         start_dir: Option<PathBuf>,
         title: String,
         all_files_label: String,
-    ) -> Option<PathBuf> {
+    ) -> Result<Option<PathBuf>, FileDialogError> {
         let suggested_name = suggested_name.to_string();
         on_sta_thread(move || run_save(owner, suggested_name, start_dir, title, all_files_label))
     }
@@ -270,11 +346,13 @@ mod imp {
         start_dir: Option<PathBuf>,
         title: String,
         all_files_label: String,
-    ) -> Option<PathBuf> {
+    ) -> Result<Option<PathBuf>, FileDialogError> {
         // SAFETY: COM is initialized on this STA thread. `CoCreateInstance`
-        // creates the standard File Save dialog; a failure returns no path.
+        // creates the standard File Save dialog.
         let dialog: IFileSaveDialog =
-            unsafe { CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER) }.ok()?;
+            unsafe { CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER) }.map_err(
+                |error| FileDialogError::new(format!("CoCreateInstance failed: {error}")),
+            )?;
         // A single "All files" filter keeps every text extension valid; the
         // suggested name already carries .txt for new documents. No default
         // extension is forced, so an explicitly chosen extension is kept.
@@ -286,7 +364,7 @@ mod imp {
             | FOS_NOREADONLYRETURN;
         // SAFETY: COM is initialized on this STA thread and `dialog` is a
         // valid IFileSaveDialog proxy created on this thread.
-        if unsafe {
+        unsafe {
             configure_dialog(
                 &dialog,
                 &title,
@@ -296,20 +374,27 @@ mod imp {
                 options,
             )
         }
-        .is_err()
-        {
-            return None;
-        }
+        .map_err(|error| {
+            FileDialogError::new(format!("configuring the Save dialog failed: {error}"))
+        })?;
         // SAFETY: `dialog` is a valid dialog proxy on this thread. `Show`
         // blocks modally until the user accepts or cancels; the overwrite
-        // prompt is handled by the dialog before it returns a path.
-        if unsafe { dialog.Show(owner_hwnd(owner)) }.is_err() {
-            return None;
+        // prompt is handled by the dialog before it returns a path. Cancelling
+        // returns `HRESULT_FROM_WIN32(ERROR_CANCELLED)`, treated as `Ok(None)`.
+        match unsafe { dialog.Show(owner_hwnd(owner)) } {
+            Ok(()) => {}
+            Err(error) if is_dialog_cancelled(&error) => return Ok(None),
+            Err(error) => {
+                return Err(FileDialogError::new(format!(
+                    "showing the Save dialog failed: {error}"
+                )));
+            }
         }
         // SAFETY: `Show` succeeded, so the dialog holds a result, and
         // `dialog` is a valid proxy on this STA thread.
-        let item = unsafe { dialog.GetResult() }.ok()?;
-        item_path(&item)
+        let item = unsafe { dialog.GetResult() }
+            .map_err(|error| FileDialogError::new(format!("GetResult failed: {error}")))?;
+        item_path(&item).map(Some)
     }
 
     #[cfg(test)]
@@ -379,6 +464,18 @@ mod imp {
                 r"C:\Notes"
             );
         }
+
+        #[test]
+        fn dialog_cancel_hresult_is_detected() {
+            let cancelled =
+                windows::core::Error::from_hresult(windows::core::HRESULT::from_win32(1223));
+            assert_eq!(cancelled.code().0 as u32, 0x8007_04C7);
+            assert!(is_dialog_cancelled(&cancelled));
+
+            let denied = windows::core::Error::from_hresult(windows::core::HRESULT::from_win32(5));
+            assert_eq!(denied.code().0 as u32, 0x8007_0005);
+            assert!(!is_dialog_cancelled(&denied));
+        }
     }
 }
 
@@ -389,34 +486,6 @@ pub type DialogOwner = isize;
 /// Opaque owner window identifier (unused until non-Windows dialogs exist).
 #[cfg(not(windows))]
 pub type DialogOwner = ();
-
-/// RustyFiles instance-isolation variables inherited by an add-on process.
-const PICKER_SESSION_VARS: [&str; 3] = [
-    "RUSTYFILES_CONFIG_DIR",
-    "RUSTYFILES_INSTANCE",
-    "RUSTYFILES_MULTI_INSTANCE",
-];
-
-/// Removes RustyFiles instance-isolation variables from this process so the
-/// optional RustyFiles Open/Save picker reaches the user's normal RustyFiles
-/// session.
-///
-/// The picker hook runs inside this process and launches
-/// `rustyfiles.exe --pick` with rustypad's environment. When rustypad itself
-/// was started by an isolated/test RustyFiles copy or a multi-instance launch,
-/// those inherited variables would send the picker into a separate instance
-/// group or disable forwarding. Call this once at startup before any threads
-/// exist. `RUSTYFILES_LOOK` is intentionally left alone.
-pub(crate) fn use_default_picker_session() {
-    for name in PICKER_SESSION_VARS {
-        if std::env::var_os(name).is_some() {
-            // SAFETY: `app::run` calls this once on the main thread before
-            // GPUI or any other worker thread is started, so no other thread
-            // can read or modify the process environment concurrently.
-            unsafe { std::env::remove_var(name) };
-        }
-    }
-}
 
 /// Returns the user's Documents folder (or profile folder) as the starting
 /// location for native pickers when no file is open yet.
@@ -469,6 +538,8 @@ pub fn owner_of(_window: &gpui::Window) -> Option<DialogOwner> {
 }
 
 /// Shows the native Open dialog and returns the chosen file, if any.
+///
+/// `Ok(None)` means the user cancelled; `Err` reports a dialog failure.
 #[cfg(windows)]
 pub fn pick_open_file(
     owner: Option<DialogOwner>,
@@ -476,7 +547,7 @@ pub fn pick_open_file(
     title: &str,
     text_filter_label: &str,
     all_files_label: &str,
-) -> Option<std::path::PathBuf> {
+) -> Result<Option<std::path::PathBuf>, FileDialogError> {
     imp::pick_open(
         owner,
         start_dir,
@@ -487,6 +558,8 @@ pub fn pick_open_file(
 }
 
 /// Shows the native Open dialog and returns the chosen file, if any.
+///
+/// `Ok(None)` means no native picker exists off Windows.
 #[cfg(not(windows))]
 pub fn pick_open_file(
     _owner: Option<DialogOwner>,
@@ -494,11 +567,13 @@ pub fn pick_open_file(
     _title: &str,
     _text_filter_label: &str,
     _all_files_label: &str,
-) -> Option<std::path::PathBuf> {
-    None
+) -> Result<Option<std::path::PathBuf>, FileDialogError> {
+    Ok(None)
 }
 
 /// Shows the native Save As dialog and returns the chosen path, if any.
+///
+/// `Ok(None)` means the user cancelled; `Err` reports a dialog failure.
 #[cfg(windows)]
 pub fn pick_save_file(
     owner: Option<DialogOwner>,
@@ -506,7 +581,7 @@ pub fn pick_save_file(
     start_dir: Option<std::path::PathBuf>,
     title: &str,
     all_files_label: &str,
-) -> Option<std::path::PathBuf> {
+) -> Result<Option<std::path::PathBuf>, FileDialogError> {
     imp::pick_save(
         owner,
         suggested_name,
@@ -517,6 +592,8 @@ pub fn pick_save_file(
 }
 
 /// Shows the native Save As dialog and returns the chosen path, if any.
+///
+/// `Ok(None)` means no native picker exists off Windows.
 #[cfg(not(windows))]
 pub fn pick_save_file(
     _owner: Option<DialogOwner>,
@@ -524,6 +601,32 @@ pub fn pick_save_file(
     _start_dir: Option<std::path::PathBuf>,
     _title: &str,
     _all_files_label: &str,
-) -> Option<std::path::PathBuf> {
-    None
+) -> Result<Option<std::path::PathBuf>, FileDialogError> {
+    Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dialog_errors_keep_their_detail() {
+        let error = FileDialogError::new("dialog creation failed");
+        assert_eq!(error.detail(), "dialog creation failed");
+        assert_eq!(error.to_string(), "dialog creation failed");
+        assert_eq!(error.clone(), error);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn non_windows_dialogs_report_cancel_until_pickers_exist() {
+        assert_eq!(
+            pick_open_file(None, None, "Open", "Text files", "All files"),
+            Ok(None)
+        );
+        assert_eq!(
+            pick_save_file(None, "Untitled.txt", None, "Save As", "All files"),
+            Ok(None)
+        );
+    }
 }

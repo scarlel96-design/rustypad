@@ -101,6 +101,10 @@ pub struct DiskFingerprint {
     /// time, when it could be resolved. Used to detect a link retargeted to a
     /// different file between opening and saving.
     pub resolved_target: Option<PathBuf>,
+    /// Canonical location of the logical path itself without following a leaf
+    /// symbolic link, when it could be resolved. Used to distinguish a deleted
+    /// file or link from a link retargeted to a missing path.
+    pub logical_target: Option<PathBuf>,
 }
 
 /// Content read from a text file, normalized for editing.
@@ -128,6 +132,9 @@ pub enum ReadFileError {
     /// The path is a directory.
     #[error("path is a directory")]
     IsDirectory(PathBuf),
+    /// A symbolic link chain is too long or loops back on itself.
+    #[error("symbolic link loop")]
+    SymlinkLoop(PathBuf),
     /// The file is larger than [`MAX_FILE_SIZE`].
     #[error("file is too large")]
     TooLarge {
@@ -178,6 +185,10 @@ impl ReadFileError {
                     path.display()
                 )
             }
+            Self::SymlinkLoop(path) => format!(
+                "This path is a symbolic link that points to itself or forms a loop.\n\n{}\n\nrustypad did not open the file and left the link and its targets untouched. Fix or remove the link in File Explorer and try again.",
+                path.display()
+            ),
             Self::TooLarge { path, size } => format!(
                 "This file is too large to open safely.\n\n{}\n\nIts size is {size} bytes; the current limit is {MAX_FILE_SIZE_LABEL}. The file was not loaded and was left untouched.",
                 path.display()
@@ -425,7 +436,12 @@ pub fn read_text_file(path: &Path) -> Result<LoadedFile, ReadFileError> {
 
     let line_ending = detect_line_ending(text);
     let normalized = normalize_newlines(text).into_owned();
-    let resolved_target = resolve_target(path)
+    let resolved = resolve_target(path);
+    let logical_target = resolved
+        .as_ref()
+        .ok()
+        .map(|resolved| resolved.logical_path.clone());
+    let resolved_target = resolved
         .ok()
         .filter(|resolved| resolved.exists)
         .map(|resolved| resolved.path)
@@ -435,6 +451,7 @@ pub fn read_text_file(path: &Path) -> Result<LoadedFile, ReadFileError> {
         modified: file_metadata.modified().ok(),
         sha256: sha256_bytes(&raw),
         resolved_target,
+        logical_target,
     };
 
     Ok(LoadedFile {
@@ -484,7 +501,9 @@ pub fn write_text_file(
 
         // Narrow the race window: confirm once more that nobody changed the
         // destination (or retargeted a symbolic link) while the new bytes were
-        // being written.
+        // being written. This is best-effort: a link swap between this check
+        // and the replace/rename below cannot be closed without handle-relative
+        // file APIs.
         let second = verify_expectation(path, expectation)?;
         if !same_resolved_path(&first.path, &second.path) {
             return Err(SaveError::Conflict(ConflictKind::Retargeted));
@@ -505,6 +524,7 @@ pub fn write_text_file(
             modified,
             sha256: sha256_bytes(&bytes),
             resolved_target: Some(second.path),
+            logical_target: Some(second.logical_path),
         })
     })();
 
@@ -636,6 +656,9 @@ struct ResolvedTarget {
     path: PathBuf,
     /// Whether a file system entry exists at `path`.
     exists: bool,
+    /// Canonical location of the logical path itself without following a leaf
+    /// symbolic link, captured in the same resolution pass as `path`.
+    logical_path: PathBuf,
 }
 
 #[derive(Debug)]
@@ -680,12 +703,15 @@ fn display_path(path: &Path) -> String {
 /// through it can create the target instead of replacing the link.
 fn resolve_target(logical: &Path) -> Result<ResolvedTarget, ResolveError> {
     let mut current = std::path::absolute(logical).map_err(ResolveError::Io)?;
+    let mut logical_path: Option<PathBuf> = None;
     for _ in 0..=MAX_SYMLINK_HOPS {
         let (Some(parent), Some(name)) = (current.parent(), current.file_name()) else {
+            let logical_path = logical_path.unwrap_or_else(|| current.clone());
             let exists = fs::symlink_metadata(&current).is_ok();
             return Ok(ResolvedTarget {
                 path: current,
                 exists,
+                logical_path,
             });
         };
         let canonical_parent = match fs::canonicalize(parent) {
@@ -700,6 +726,14 @@ fn resolve_target(logical: &Path) -> Result<ResolvedTarget, ResolveError> {
             Err(error) => return Err(ResolveError::Io(error)),
         };
         let candidate = canonical_parent.join(name);
+        if logical_path.is_none() {
+            // First iteration: canonical parent + original leaf name is the
+            // logical location before any leaf symbolic link is followed.
+            logical_path = Some(candidate.clone());
+        }
+        let logical_location = logical_path
+            .as_ref()
+            .map_or_else(|| candidate.clone(), Clone::clone);
         match fs::symlink_metadata(&candidate) {
             Ok(meta) if meta.file_type().is_symlink() => {
                 let link = match fs::read_link(&candidate) {
@@ -708,6 +742,7 @@ fn resolve_target(logical: &Path) -> Result<ResolvedTarget, ResolveError> {
                         return Ok(ResolvedTarget {
                             path: candidate,
                             exists: false,
+                            logical_path: logical_location,
                         });
                     }
                     Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
@@ -728,12 +763,14 @@ fn resolve_target(logical: &Path) -> Result<ResolvedTarget, ResolveError> {
                 return Ok(ResolvedTarget {
                     path: candidate,
                     exists: true,
+                    logical_path: logical_location,
                 });
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 return Ok(ResolvedTarget {
                     path: candidate,
                     exists: false,
+                    logical_path: logical_location,
                 });
             }
             Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
@@ -781,7 +818,13 @@ fn same_resolved_path(left: &Path, right: &Path) -> bool {
 }
 
 /// Returns whether `a` and `b` refer to the same file after resolving
-/// symbolic links (case-insensitive on Windows).
+/// symbolic links.
+///
+/// Existing paths are compared by exact canonical identity, so on Windows two
+/// different files in a case-sensitive folder stay distinct. An ASCII
+/// case-insensitive lexical comparison is used only when neither path can be
+/// canonicalized (for example, both are missing). If link resolution itself
+/// fails, the comparison falls back to absolute lexical paths.
 pub fn same_file_path(a: &Path, b: &Path) -> bool {
     match (resolve_target(a), resolve_target(b)) {
         (Ok(left), Ok(right)) => same_resolved_path(&left.path, &right.path),
@@ -817,6 +860,7 @@ fn verify_expectation(
             None => Ok(ResolvedTarget {
                 path: resolved.path,
                 exists,
+                logical_path: resolved.logical_path,
             }),
         },
         SaveExpectation::ConfirmedOverwrite => {
@@ -828,19 +872,23 @@ fn verify_expectation(
             Ok(ResolvedTarget {
                 path: resolved.path,
                 exists,
+                logical_path: resolved.logical_path,
             })
         }
         SaveExpectation::Match(saved) => {
+            // Detect retargeting before the missing-target and directory
+            // branches so a link retargeted to a missing file or to a
+            // directory is a `Retargeted` conflict, not `DeletedExternally` or
+            // `IsDirectory`. A deleted regular file or a deleted link resolves
+            // to the logical location itself and remains `DeletedExternally`.
+            if is_retargeted(&resolved, saved) {
+                return Err(SaveError::Conflict(ConflictKind::Retargeted));
+            }
             let Some(meta) = meta else {
                 return Err(SaveError::Conflict(ConflictKind::DeletedExternally));
             };
             if meta.is_dir() {
                 return Err(SaveError::IsDirectory(logical.to_path_buf()));
-            }
-            if let Some(expected_target) = &saved.resolved_target
-                && !same_resolved_path(&resolved.path, expected_target)
-            {
-                return Err(SaveError::Conflict(ConflictKind::Retargeted));
             }
             let unchanged_meta = meta.len() == saved.len && meta.modified().ok() == saved.modified;
             if !unchanged_meta {
@@ -850,12 +898,36 @@ fn verify_expectation(
                 Ok(hash) if hash == saved.sha256 => Ok(ResolvedTarget {
                     path: resolved.path,
                     exists,
+                    logical_path: resolved.logical_path,
                 }),
                 Ok(_) => Err(SaveError::Conflict(ConflictKind::ModifiedExternally)),
                 Err(error) => Err(error),
             }
         }
     }
+}
+
+/// Whether the current resolution points somewhere other than the recorded
+/// target. A deleted regular file or a deleted symbolic link resolves to the
+/// logical location itself (nothing exists there), which is reported as
+/// `DeletedExternally` rather than `Retargeted`; a dangling link whose target
+/// was deleted still resolves to that same recorded target.
+fn is_retargeted(resolved: &ResolvedTarget, saved: &DiskFingerprint) -> bool {
+    let Some(expected_target) = &saved.resolved_target else {
+        return false;
+    };
+    if same_resolved_path(&resolved.path, expected_target) {
+        return false;
+    }
+    if !resolved.exists
+        && saved
+            .logical_target
+            .as_deref()
+            .is_some_and(|logical_target| same_resolved_path(&resolved.path, logical_target))
+    {
+        return false;
+    }
+    true
 }
 
 fn ensure_writable_destination(logical: &Path, resolved: &ResolvedTarget) -> Result<(), SaveError> {
@@ -1013,6 +1085,9 @@ fn map_replace_error(
 }
 
 fn map_read_io(path: &Path, error: io::Error) -> ReadFileError {
+    if is_symlink_loop_error(&error) {
+        return ReadFileError::SymlinkLoop(path.to_path_buf());
+    }
     match error.kind() {
         io::ErrorKind::NotFound => ReadFileError::NotFound(path.to_path_buf()),
         io::ErrorKind::PermissionDenied => ReadFileError::PermissionDenied(path.to_path_buf()),
@@ -1194,5 +1269,57 @@ mod tests {
             r"\\server\share\Notes"
         );
         assert_eq!(display_path(Path::new(r"C:\Notes")), r"C:\Notes");
+    }
+
+    #[test]
+    fn retarget_detection_distinguishes_missing_targets_from_deleted_entries() {
+        let old = PathBuf::from(r"C:\notes\first.txt");
+        let logical = PathBuf::from(r"C:\notes\link.txt");
+        let saved = DiskFingerprint {
+            len: 1,
+            modified: None,
+            sha256: [0; 32],
+            resolved_target: Some(old.clone()),
+            logical_target: Some(logical.clone()),
+        };
+        let resolved = |path: &str, exists: bool| ResolvedTarget {
+            path: PathBuf::from(path),
+            exists,
+            logical_path: PathBuf::from(path),
+        };
+
+        assert!(is_retargeted(
+            &resolved(r"C:\notes\missing.txt", false),
+            &saved
+        ));
+        assert!(is_retargeted(&resolved(r"C:\notes\folder", true), &saved));
+        assert!(!is_retargeted(
+            &resolved(r"C:\notes\link.txt", false),
+            &saved
+        ));
+        assert!(!is_retargeted(
+            &resolved(r"C:\notes\first.txt", false),
+            &saved
+        ));
+        assert!(!is_retargeted(
+            &resolved(r"C:\notes\first.txt", true),
+            &saved
+        ));
+        assert!(is_retargeted(&resolved(r"C:\notes\link.txt", true), &saved));
+    }
+
+    #[test]
+    fn symlink_loop_read_errors_are_mapped() {
+        let path = Path::new("loop.txt");
+        #[cfg(windows)]
+        let raw = io::Error::from_raw_os_error(1921);
+        #[cfg(not(windows))]
+        let raw = io::Error::from_raw_os_error(if cfg!(target_os = "macos") { 62 } else { 40 });
+        assert_eq!(
+            map_read_io(path, raw),
+            ReadFileError::SymlinkLoop(PathBuf::from("loop.txt"))
+        );
+        let error = ReadFileError::SymlinkLoop(PathBuf::from("loop.txt"));
+        assert!(error.user_message().contains("symbolic link"));
     }
 }

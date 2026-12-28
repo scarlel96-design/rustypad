@@ -35,6 +35,7 @@ fn modification_ignores_line_ending_differences_only() {
             modified: None,
             sha256: [0; 32],
             resolved_target: None,
+            logical_target: None,
         },
     };
     let doc = Document::from_loaded(PathBuf::from(r"C:\Notes\список.txt"), loaded);
@@ -62,6 +63,7 @@ fn reload_replaces_text_and_disk_state() {
             modified: None,
             sha256: [1; 32],
             resolved_target: None,
+            logical_target: None,
         },
     };
     doc.reload(loaded);
