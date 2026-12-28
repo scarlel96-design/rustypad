@@ -1,17 +1,238 @@
-﻿# Builds the final addons.json entry and a minimal patch for RustyFiles only
-# from a real public GitHub Actions release. Refuses local builds and verifies
-# release provenance, version, file names, SHA-256 and size.
+﻿# Updates the existing rustypad add-ons entry and builds a minimal patch for
+# RustyFiles only from a real public GitHub Actions release. rustypad is already
+# listed in the upstream catalog (add-ons PR #7018), so this script replaces the
+# existing rustypad entry in place; it never appends a duplicate. It refuses
+# local builds and verifies release provenance, version, file names, SHA-256,
+# size, ZIP contents and icon, then updates only version, files.x64 (url,
+# sha256, size), the release-based icon link and the version tag in screenshots,
+# preserving all other entries, fields and formatting.
 # Run after the public repository and release exist:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\prepare-addon-entry.ps1
+# The PR title follows docs/addons.md, for example:
+#   rustypad in the add-on list is 0.1.1
+# The owner uploads the ZIP to VirusTotal separately and puts the scan link in
+# the PR — the script does not create or add a VirusTotal link automatically.
 
 param(
     [string]$Repository = '',
     [string]$Version = '',
-    [string]$UpstreamAddonsUrl = 'https://raw.githubusercontent.com/gelenmedya/rustyfiles/main/addons.json'
+    [string]$UpstreamAddonsUrl = 'https://raw.githubusercontent.com/gelenmedya/rustyfiles/main/addons.json',
+    # Optional local upstream addons.json for offline patch-generation tests only.
+    # Release provenance checks below still always use the public GitHub release.
+    [string]$UpstreamAddonsPath = ''
 )
 
 . "$PSScriptRoot\common.ps1"
 Set-Location -LiteralPath $ProjectRoot
+
+# --- JSON-aware helpers (strings, escapes and nesting are scanned raw) ---
+
+function Skip-JsonWhitespace {
+    param([string]$Text, [int]$Index)
+    while ($Index -lt $Text.Length) {
+        $code = [int]$Text[$Index]
+        if ($code -eq 32 -or $code -eq 9 -or $code -eq 10 -or $code -eq 13) {
+            $Index++
+        } else {
+            break
+        }
+    }
+    return $Index
+}
+
+function Get-JsonStringEnd {
+    param([string]$Text, [int]$Start)
+    if ($Start -lt 0 -or $Start -ge $Text.Length -or $Text[$Start] -ne '"') {
+        throw "Ожидалась строка JSON в позиции $Start."
+    }
+    $i = $Start + 1
+    while ($i -lt $Text.Length) {
+        $c = $Text[$i]
+        if ($c -eq '\') {
+            $i += 2
+            continue
+        }
+        if ($c -eq '"') { return $i + 1 }
+        $i++
+    }
+    throw "Незакрытая строка JSON в позиции $Start."
+}
+
+function Get-JsonValueEnd {
+    param([string]$Text, [int]$Start)
+    $i = Skip-JsonWhitespace $Text $Start
+    if ($i -ge $Text.Length) { throw 'Неожиданный конец JSON.' }
+    $c = $Text[$i]
+    if ($c -eq '"') { return (Get-JsonStringEnd $Text $i) }
+    if ($c -eq '{' -or $c -eq '[') {
+        $depth = 0
+        while ($i -lt $Text.Length) {
+            $ch = $Text[$i]
+            if ($ch -eq '"') {
+                $i = Get-JsonStringEnd $Text $i
+                continue
+            }
+            if ($ch -eq '{' -or $ch -eq '[') {
+                $depth++
+            } elseif ($ch -eq '}' -or $ch -eq ']') {
+                $depth--
+                if ($depth -le 0) { return $i + 1 }
+            }
+            $i++
+        }
+        throw 'Незакрытый объект или массив JSON.'
+    }
+    $primitiveStart = $i
+    while ($i -lt $Text.Length) {
+        $ch = $Text[$i]
+        $code = [int]$ch
+        if ($ch -eq ',' -or $ch -eq '}' -or $ch -eq ']' -or $code -eq 32 -or $code -eq 9 -or $code -eq 10 -or $code -eq 13) {
+            break
+        }
+        $i++
+    }
+    if ($i -eq $primitiveStart) { throw "Не удалось разобрать значение JSON в позиции $Start." }
+    return $i
+}
+
+function Get-JsonObjectPropertySpans {
+    param([string]$Text, [int]$Start, [int]$End)
+    if ($Start -lt 0 -or $End -gt $Text.Length -or $Start -ge $End -or $Text[$Start] -ne '{' -or $Text[$End - 1] -ne '}') {
+        throw "Повреждён объект JSON в позиции $Start."
+    }
+    $props = New-Object System.Collections.ArrayList
+    $i = Skip-JsonWhitespace $Text ($Start + 1)
+    if ($i -eq ($End - 1)) {
+        return @($props.ToArray())
+    }
+    while ($i -lt ($End - 1)) {
+        $keyStart = $i
+        $keyEnd = Get-JsonStringEnd $Text $keyStart
+        $keyToken = $Text.Substring($keyStart, $keyEnd - $keyStart)
+        $key = [string]($keyToken | ConvertFrom-Json)
+        $i = Skip-JsonWhitespace $Text $keyEnd
+        if ($i -ge ($End - 1) -or $Text[$i] -ne ':') {
+            throw "Ожидалось ':' после ключа '$key' в позиции $i."
+        }
+        $i = Skip-JsonWhitespace $Text ($i + 1)
+        $valueStart = $i
+        $valueEnd = Get-JsonValueEnd $Text $valueStart
+        if ($valueEnd -gt ($End - 1)) {
+            throw "Значение ключа '$key' выходит за границы объекта."
+        }
+        [void]$props.Add([pscustomobject]@{
+            Name       = $key
+            NameStart  = $keyStart
+            NameEnd    = $keyEnd
+            ValueStart = $valueStart
+            ValueEnd   = $valueEnd
+        })
+        $i = Skip-JsonWhitespace $Text $valueEnd
+        if ($i -lt ($End - 1) -and $Text[$i] -eq ',') {
+            $i = Skip-JsonWhitespace $Text ($i + 1)
+            continue
+        }
+        break
+    }
+    if ($i -ne ($End - 1) -or $Text[$i] -ne '}') {
+        throw "Объект JSON в позиции $Start имеет неожиданный формат."
+    }
+    return @($props.ToArray())
+}
+
+function Get-JsonArrayElementSpans {
+    param([string]$Text, [int]$Start, [int]$End)
+    if ($Start -lt 0 -or $End -gt $Text.Length -or $Start -ge $End -or $Text[$Start] -ne '[' -or $Text[$End - 1] -ne ']') {
+        throw "Повреждён массив JSON в позиции $Start."
+    }
+    $items = New-Object System.Collections.ArrayList
+    $i = Skip-JsonWhitespace $Text ($Start + 1)
+    if ($i -eq ($End - 1)) {
+        return @($items.ToArray())
+    }
+    while ($i -lt ($End - 1)) {
+        $valueStart = $i
+        $valueEnd = Get-JsonValueEnd $Text $valueStart
+        if ($valueEnd -gt ($End - 1)) {
+            throw 'Элемент массива JSON выходит за границы массива.'
+        }
+        [void]$items.Add([pscustomobject]@{ Start = $valueStart; End = $valueEnd })
+        $i = Skip-JsonWhitespace $Text $valueEnd
+        if ($i -lt ($End - 1) -and $Text[$i] -eq ',') {
+            $i = Skip-JsonWhitespace $Text ($i + 1)
+            continue
+        }
+        break
+    }
+    if ($i -ne ($End - 1) -or $Text[$i] -ne ']') {
+        throw "Массив JSON в позиции $Start имеет неожиданный формат."
+    }
+    return @($items.ToArray())
+}
+
+function Get-JsonPropertySpan {
+    param([object[]]$Properties, [string]$Name)
+    $found = @($Properties | Where-Object { $_.Name -ceq $Name })
+    if ($found.Count -eq 0) { return $null }
+    if ($found.Count -gt 1) { throw "Ключ '$Name' встречается в объекте JSON несколько раз." }
+    return $found[0]
+}
+
+function ConvertFrom-JsonStringSpan {
+    param([string]$Text, [int]$Start, [int]$End)
+    if ($Start -lt 0 -or $End -gt $Text.Length -or $End -le $Start -or $Text[$Start] -ne '"') {
+        throw "Ожидалась строка JSON в позиции $Start."
+    }
+    return [string]($Text.Substring($Start, $End - $Start) | ConvertFrom-Json)
+}
+
+function ConvertTo-JsonStringToken {
+    param([string]$Value)
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('"')
+    foreach ($ch in $Value.ToCharArray()) {
+        $code = [int]$ch
+        if ($ch -eq '\') {
+            [void]$sb.Append('\\')
+        } elseif ($ch -eq '"') {
+            [void]$sb.Append('\"')
+        } elseif ($code -eq 8) {
+            [void]$sb.Append('\b')
+        } elseif ($code -eq 12) {
+            [void]$sb.Append('\f')
+        } elseif ($code -eq 10) {
+            [void]$sb.Append('\n')
+        } elseif ($code -eq 13) {
+            [void]$sb.Append('\r')
+        } elseif ($code -eq 9) {
+            [void]$sb.Append('\t')
+        } elseif ($code -lt 32) {
+            [void]$sb.Append(('\u{0:x4}' -f $code))
+        } else {
+            [void]$sb.Append($ch)
+        }
+    }
+    [void]$sb.Append('"')
+    return $sb.ToString()
+}
+
+function ConvertTo-ComparableJson {
+    param([object]$Value)
+    return (ConvertTo-Json -InputObject $Value -Depth 32 -Compress)
+}
+
+function Get-LineNumberAt {
+    param([string]$Text, [int]$Index)
+    if ($Text.Length -eq 0) { return 1 }
+    $limit = [Math]::Min($Index, $Text.Length - 1)
+    $line = 1
+    for ($i = 0; $i -lt $limit; $i++) {
+        if ([int]$Text[$i] -eq 10) { $line++ }
+    }
+    return $line
+}
+
+# --- Main ---
 
 Write-Title 'rustypad: подготовка записи addons.json по публичному релизу'
 
@@ -21,6 +242,9 @@ if (-not $Version) {
         Fail 'Не удалось определить версию из Cargo.toml.'
     }
     $Version = $Matches[1]
+}
+if ($Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
+    Fail "Версия '$Version' должна иметь формат X.Y.Z (как тег релиза vX.Y.Z)."
 }
 $tag = "v$Version"
 
@@ -47,8 +271,6 @@ if ($Repository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') {
   -Repository "владелец/rustypad"
 '@
 }
-$owner = ($Repository -split '/')[0]
-$source = "https://github.com/$Repository"
 $zipName = "rustypad-$Version-x64.zip"
 $shaName = "$zipName.sha256"
 $metaName = 'release-metadata.json'
@@ -195,82 +417,331 @@ try {
         Fail "Не удалось прочитать иконку из релиза: $($_.Exception.Message)"
     }
 
-    Write-Step 'Формирование записи каталога и минимального патча'
-    $entry = [ordered]@{
-        id           = 'rustypad'
-        name         = 'rustypad'
-        version      = $Version
-        license      = 'MIT'
-        by           = 'community'
-        author       = $owner
-        experimental = $true
-        source       = $source
-        files        = [ordered]@{
-            x64 = [ordered]@{
-                url    = $assetsByName[$zipName].browser_download_url
-                sha256 = $actualHash
-                size   = $zipSize
+    Write-Step 'Формирование обновлённой записи каталога и минимального патча'
+
+    $verifiedZipUrl = [string]$assetsByName[$zipName].browser_download_url
+    $verifiedIconUrl = [string]$assetsByName[$iconName].browser_download_url
+
+    if ($UpstreamAddonsPath) {
+        if (-not (Test-Path -LiteralPath $UpstreamAddonsPath -PathType Leaf)) {
+            Fail "Локальный файл upstream addons.json не найден: $UpstreamAddonsPath"
+        }
+        Write-WarnLine "addons.json берётся из локального файла (режим офлайн-проверки): $UpstreamAddonsPath"
+        $upstreamFullPath = (Resolve-Path -LiteralPath $UpstreamAddonsPath).Path
+        $rawBytes = [System.IO.File]::ReadAllBytes($upstreamFullPath)
+    } else {
+        $upstreamPath = Join-Path $tmp 'upstream-addons.json'
+        Invoke-WebRequest -Uri $UpstreamAddonsUrl -OutFile $upstreamPath -UseBasicParsing -Headers @{ 'User-Agent' = 'rustypad-addon-check' }
+        $rawBytes = [System.IO.File]::ReadAllBytes($upstreamPath)
+    }
+    $raw = [System.Text.Encoding]::UTF8.GetString($rawBytes)
+
+    # Locate the addons array and exactly one rustypad entry object without
+    # reserializing the catalog, so unrelated entries stay byte-identical.
+    $rustyIndex = -1
+    $entryStart = -1
+    $entryEnd = -1
+    $oldCount = 0
+    $entryProps = @()
+    try {
+        $rootStart = Skip-JsonWhitespace $raw 0
+        if ($rootStart -ge $raw.Length -or $raw[$rootStart] -ne '{') {
+            throw 'корневой элемент не является объектом JSON'
+        }
+        $rootEnd = Get-JsonValueEnd $raw $rootStart
+        if ($raw.Substring($rootEnd).Trim().Length -ne 0) {
+            throw 'после корневого объекта есть лишние данные'
+        }
+        $rootProps = @(Get-JsonObjectPropertySpans $raw $rootStart $rootEnd)
+        $addonsProp = Get-JsonPropertySpan $rootProps 'addons'
+        if ($null -eq $addonsProp) { throw 'нет поля addons' }
+        if ($raw[$addonsProp.ValueStart] -ne '[') { throw 'поле addons не является массивом' }
+        $addonsElements = @(Get-JsonArrayElementSpans $raw $addonsProp.ValueStart $addonsProp.ValueEnd)
+        $oldCount = $addonsElements.Count
+        if ($oldCount -lt 1) { throw 'список addons пуст' }
+        $rustyMatches = New-Object System.Collections.ArrayList
+        for ($ei = 0; $ei -lt $oldCount; $ei++) {
+            $es = $addonsElements[$ei]
+            if ($raw[$es.Start] -ne '{') { throw "элемент addons №$($ei + 1) не является объектом" }
+            $elemProps = @(Get-JsonObjectPropertySpans $raw $es.Start $es.End)
+            $idProp = Get-JsonPropertySpan $elemProps 'id'
+            if ($null -eq $idProp) { continue }
+            if ($raw[$idProp.ValueStart] -ne '"') { continue }
+            $idValue = ConvertFrom-JsonStringSpan $raw $idProp.ValueStart $idProp.ValueEnd
+            if ($idValue -ceq 'rustypad') {
+                [void]$rustyMatches.Add([pscustomobject]@{
+                    Index = $ei
+                    Start = $es.Start
+                    End   = $es.End
+                    Props = $elemProps
+                })
             }
         }
-        icon         = $assetsByName[$iconName].browser_download_url
-        summary      = "A lightweight, native plain-text editor for Windows that follows RustyFiles' look."
-        description  = "rustypad opens, edits and saves UTF-8 plain text with safe atomic saves, external-change detection, undo and redo, and unsaved-change prompts. It is an independent community add-on for RustyFiles: by default it follows look.json live (light, dark and Black themes, colours, accent, interface font and text size, language, and Solid, Mica, Mica Alt, Acrylic or HyperGlass window materials) and falls back to Windows' system look when started on its own. HyperGlass uses RustyFiles' rf-glass engine; when a material is unavailable it falls back to Acrylic or Solid. rustypad sends nothing over the network, has no telemetry, ads, accounts or self-updater, and makes no registry or system changes; settings and local recovery snapshots stay in %APPDATA%\rustypad and %LOCALAPPDATA%\rustypad. Local recovery protects unsaved text if the process is ended during an update or removal. The program is unsigned."
-        usage        = "Install it, then press Open to start an empty document. rustypad also opens a file path passed on the command line. Settings are in %APPDATA%\rustypad\settings.json: Follow RustyFiles (default) or a local light/dark/Black theme; Word Wrap is in the View menu. Unsaved text is kept for local recovery if the process is ended before saving."
-        screenshots  = @(
-            "https://raw.githubusercontent.com/$Repository/$tag/docs/screenshots/rustypad-light.png",
-            "https://raw.githubusercontent.com/$Repository/$tag/docs/screenshots/rustypad-dark.png",
-            "https://raw.githubusercontent.com/$Repository/$tag/docs/screenshots/rustypad-black.png",
-            "https://raw.githubusercontent.com/$Repository/$tag/docs/screenshots/rustypad-glass.png"
-        )
+        if ($rustyMatches.Count -eq 0) {
+            throw 'в addons.json нет существующей записи с id "rustypad"; скрипт обновляет только уже добавленную запись и не добавляет дубликат'
+        }
+        if ($rustyMatches.Count -gt 1) {
+            throw "в addons.json найдено несколько записей с id `"rustypad`" ($($rustyMatches.Count)); удалите дубликат вручную"
+        }
+        $rusty = $rustyMatches[0]
+        $rustyIndex = $rusty.Index
+        $entryStart = $rusty.Start
+        $entryEnd = $rusty.End
+        $entryProps = @($rusty.Props)
+    } catch {
+        Fail "addons.json RustyFiles имеет неожиданный формат: $($_.Exception.Message)"
     }
 
-    $dist = Join-Path $ProjectRoot 'dist'
-    New-Item -ItemType Directory -Path $dist -Force | Out-Null
-    $entryPath = Join-Path $dist 'addons-entry.json'
-    $entryJson = $entry | ConvertTo-Json -Depth 8
-    [System.IO.File]::WriteAllText($entryPath, $entryJson + "`n", (New-Object System.Text.UTF8Encoding($false)))
+    $oldEntryRaw = $raw.Substring($entryStart, $entryEnd - $entryStart)
 
-    # Fetch upstream addons.json and insert the entry at the end (the place
-    # required by upstream docs/addons.md), keeping every existing entry intact.
-    $upstreamPath = Join-Path $tmp 'upstream-addons.json'
-    Invoke-WebRequest -Uri $UpstreamAddonsUrl -OutFile $upstreamPath -UseBasicParsing -Headers @{ 'User-Agent' = 'rustypad-addon-check' }
-    $rawBytes = [System.IO.File]::ReadAllBytes($upstreamPath)
-    $raw = [System.Text.Encoding]::UTF8.GetString($rawBytes)
-    $upstreamObj = $raw | ConvertFrom-Json
-    $oldCount = @($upstreamObj.addons).Count
-    if ($oldCount -lt 1) { Fail 'Не удалось прочитать список addons.json RustyFiles.' }
+    try {
+        $upstreamObj = ConvertFrom-Json -InputObject $raw
+    } catch {
+        Fail "addons.json RustyFiles не является корректным JSON: $($_.Exception.Message)"
+    }
+    if (@($upstreamObj.addons).Count -ne $oldCount) {
+        Fail 'Количество записей addons в разобранном JSON не совпадает с результатом сканера.'
+    }
 
-    $entryLines = (($entryJson -replace "`r`n", "`n") -split "`n") | ForEach-Object { '    ' + $_ }
-    $indentedEntry = ($entryLines -join "`n")
-    $closeIndex = $raw.LastIndexOf(']')
-    if ($closeIndex -lt 0) { Fail 'addons.json RustyFiles имеет неожиданный формат (нет закрывающей скобки).' }
-    $before = $raw.Substring(0, $closeIndex)
-    $after = $raw.Substring($closeIndex)
-    $trimmed = $before.TrimEnd()
-    if (-not $trimmed.EndsWith('}')) { Fail 'addons.json RustyFiles имеет неожиданный формат (последний элемент не объект).' }
-    $trail = $before.Substring($trimmed.Length)
-    $newRaw = $trimmed + ",`n" + $indentedEntry + $trail + $after
-    $newObj = $newRaw | ConvertFrom-Json
-    if (@($newObj.addons).Count -ne $oldCount + 1) { Fail 'После вставки количество записей каталога не увеличилось на одну.' }
+    $oldEntryObj = $null
+    $expectedEntry = $null
+    $oldVersion = ''
+    $replacements = New-Object System.Collections.ArrayList
+    $iconUpdated = $false
+    $screenshotUpdates = @{}
+    $preservedScreenshots = 0
+    $actualSize = [int64]$zipSize
+
+    try {
+        $oldEntryObj = $oldEntryRaw | ConvertFrom-Json
+        $expectedEntry = $oldEntryRaw | ConvertFrom-Json
+
+        $versionProp = Get-JsonPropertySpan $entryProps 'version'
+        if ($null -eq $versionProp) { throw 'нет поля version' }
+        if ($raw[$versionProp.ValueStart] -ne '"') { throw 'поле version не является строкой' }
+        $oldVersion = ConvertFrom-JsonStringSpan $raw $versionProp.ValueStart $versionProp.ValueEnd
+        if (-not $oldVersion) { throw 'поле version пустое' }
+
+        $filesProp = Get-JsonPropertySpan $entryProps 'files'
+        if ($null -eq $filesProp) { throw 'нет поля files' }
+        if ($raw[$filesProp.ValueStart] -ne '{') { throw 'поле files не является объектом' }
+        $filesProps = @(Get-JsonObjectPropertySpans $raw $filesProp.ValueStart $filesProp.ValueEnd)
+        $x64Prop = Get-JsonPropertySpan $filesProps 'x64'
+        if ($null -eq $x64Prop) { throw 'нет поля files.x64' }
+        if ($raw[$x64Prop.ValueStart] -ne '{') { throw 'поле files.x64 не является объектом' }
+        $x64Props = @(Get-JsonObjectPropertySpans $raw $x64Prop.ValueStart $x64Prop.ValueEnd)
+
+        $urlProp = Get-JsonPropertySpan $x64Props 'url'
+        if ($null -eq $urlProp -or $raw[$urlProp.ValueStart] -ne '"') { throw 'нет строкового поля files.x64.url' }
+        $shaProp = Get-JsonPropertySpan $x64Props 'sha256'
+        if ($null -eq $shaProp -or $raw[$shaProp.ValueStart] -ne '"') { throw 'нет строкового поля files.x64.sha256' }
+        $sizeProp = Get-JsonPropertySpan $x64Props 'size'
+        if ($null -eq $sizeProp) { throw 'нет поля files.x64.size' }
+        $oldSizeToken = $raw.Substring($sizeProp.ValueStart, $sizeProp.ValueEnd - $sizeProp.ValueStart)
+        if ($oldSizeToken -notmatch '^[0-9]+$') { throw 'поле files.x64.size не является целым числом JSON' }
+
+        # Update only the version-dependent value tokens in place.
+        $newVersionToken = ConvertTo-JsonStringToken $Version
+        $oldVersionToken = $raw.Substring($versionProp.ValueStart, $versionProp.ValueEnd - $versionProp.ValueStart)
+        if ($oldVersionToken -cne $newVersionToken) {
+            [void]$replacements.Add([pscustomobject]@{ Start = $versionProp.ValueStart; End = $versionProp.ValueEnd; Text = $newVersionToken })
+        }
+        $expectedEntry.version = $Version
+
+        $newUrlToken = ConvertTo-JsonStringToken $verifiedZipUrl
+        $oldUrlToken = $raw.Substring($urlProp.ValueStart, $urlProp.ValueEnd - $urlProp.ValueStart)
+        if ($oldUrlToken -cne $newUrlToken) {
+            [void]$replacements.Add([pscustomobject]@{ Start = $urlProp.ValueStart; End = $urlProp.ValueEnd; Text = $newUrlToken })
+        }
+        $expectedEntry.files.x64.url = $verifiedZipUrl
+
+        $newShaToken = ConvertTo-JsonStringToken $actualHash
+        $oldShaToken = $raw.Substring($shaProp.ValueStart, $shaProp.ValueEnd - $shaProp.ValueStart)
+        if ($oldShaToken -cne $newShaToken) {
+            [void]$replacements.Add([pscustomobject]@{ Start = $shaProp.ValueStart; End = $shaProp.ValueEnd; Text = $newShaToken })
+        }
+        $expectedEntry.files.x64.sha256 = $actualHash
+
+        $newSizeToken = [string]$actualSize
+        if ($oldSizeToken -cne $newSizeToken) {
+            [void]$replacements.Add([pscustomobject]@{ Start = $sizeProp.ValueStart; End = $sizeProp.ValueEnd; Text = $newSizeToken })
+        }
+        $expectedEntry.files.x64.size = $actualSize
+
+        $iconProp = Get-JsonPropertySpan $entryProps 'icon'
+        if ($null -ne $iconProp) {
+            if ($raw[$iconProp.ValueStart] -ne '"') {
+                Write-WarnLine 'Поле icon в записи rustypad не является строкой; поле icon не изменено.'
+            } else {
+                $oldIcon = ConvertFrom-JsonStringSpan $raw $iconProp.ValueStart $iconProp.ValueEnd
+                $iconPattern = '^https://github\.com/' + [regex]::Escape($Repository) + '/releases/download/v[^/]+/rustypad-256\.png$'
+                if ($oldIcon -cmatch $iconPattern) {
+                    $newIconToken = ConvertTo-JsonStringToken $verifiedIconUrl
+                    $oldIconToken = $raw.Substring($iconProp.ValueStart, $iconProp.ValueEnd - $iconProp.ValueStart)
+                    if ($oldIconToken -cne $newIconToken) {
+                        [void]$replacements.Add([pscustomobject]@{ Start = $iconProp.ValueStart; End = $iconProp.ValueEnd; Text = $newIconToken })
+                    }
+                    $expectedEntry.icon = $verifiedIconUrl
+                    $iconUpdated = $true
+                } else {
+                    Write-WarnLine "Ссылка icon не указывает на релиз этого репозитория (releases/download/v.../rustypad-256.png); поле icon оставлено без изменений."
+                }
+            }
+        }
+
+        $screenshotsProp = Get-JsonPropertySpan $entryProps 'screenshots'
+        if ($null -ne $screenshotsProp) {
+            if ($raw[$screenshotsProp.ValueStart] -ne '[') {
+                Write-WarnLine 'Поле screenshots в записи rustypad не является массивом; поле screenshots не изменено.'
+            } else {
+                $shotSpans = @(Get-JsonArrayElementSpans $raw $screenshotsProp.ValueStart $screenshotsProp.ValueEnd)
+                $shotPattern = '^https://raw\.githubusercontent\.com/' + [regex]::Escape($Repository) + '/v' + [regex]::Escape($oldVersion) + '/(.+)$'
+                for ($si = 0; $si -lt $shotSpans.Count; $si++) {
+                    $ss = $shotSpans[$si]
+                    if ($raw[$ss.Start] -ne '"') { $preservedScreenshots++; continue }
+                    $shotUrl = ConvertFrom-JsonStringSpan $raw $ss.Start $ss.End
+                    if ($shotUrl -cmatch $shotPattern) {
+                        $suffix = $Matches[1]
+                        $newShotUrl = "https://raw.githubusercontent.com/$Repository/v$Version/$suffix"
+                        $newShotToken = ConvertTo-JsonStringToken $newShotUrl
+                        $oldShotToken = $raw.Substring($ss.Start, $ss.End - $ss.Start)
+                        if ($oldShotToken -cne $newShotToken) {
+                            [void]$replacements.Add([pscustomobject]@{ Start = $ss.Start; End = $ss.End; Text = $newShotToken })
+                        }
+                        $expectedEntry.screenshots[$si] = $newShotUrl
+                        $screenshotUpdates[$si] = $newShotUrl
+                    } else {
+                        $preservedScreenshots++
+                    }
+                }
+            }
+        }
+    } catch {
+        Fail "Не удалось подготовить обновление существующей записи rustypad: $($_.Exception.Message)"
+    }
+
+    if ($replacements.Count -eq 0) {
+        Fail 'Запись rustypad в addons.json уже совпадает с проверенным релизом; изменения не требуются.'
+    }
+
+    $ordered = @($replacements | Sort-Object -Property Start -Descending)
+    $newEntryRaw = $oldEntryRaw
+    $previousStart = [int]::MaxValue
+    foreach ($r in $ordered) {
+        if ($r.Start -lt $entryStart -or $r.End -gt $entryEnd -or $r.End -le $r.Start) {
+            Fail 'Внутренняя ошибка: замена оказалась вне записи rustypad.'
+        }
+        if ($r.End -gt $previousStart) {
+            Fail 'Внутренняя ошибка: пересекающиеся замены в записи rustypad.'
+        }
+        $previousStart = $r.Start
+        $relStart = $r.Start - $entryStart
+        $relEnd = $r.End - $entryStart
+        $newEntryRaw = $newEntryRaw.Substring(0, $relStart) + $r.Text + $newEntryRaw.Substring($relEnd)
+    }
+    if ($newEntryRaw -ceq $oldEntryRaw) {
+        Fail 'Запись rustypad уже совпадает с проверенным релизом; изменения не требуются.'
+    }
+
+    $prefix = $raw.Substring(0, $entryStart)
+    $suffix = $raw.Substring($entryEnd)
+    $newRaw = $prefix + $newEntryRaw + $suffix
+    $newEntryEnd = $entryStart + $newEntryRaw.Length
+
+    # Only the rustypad entry object span may differ; everything around it must
+    # stay byte-identical.
+    if (-not [string]::Equals($newRaw.Substring(0, $entryStart), $prefix, [System.StringComparison]::Ordinal)) {
+        Fail 'Текст addons.json вне записи rustypad изменился (недопустимо).'
+    }
+    if (-not [string]::Equals($newRaw.Substring($newEntryEnd), $suffix, [System.StringComparison]::Ordinal)) {
+        Fail 'Текст addons.json вне записи rustypad изменился (недопустимо).'
+    }
+    if (-not [string]::Equals($prefix + $newEntryRaw + $suffix, $newRaw, [System.StringComparison]::Ordinal)) {
+        Fail 'Внутренняя ошибка сборки обновлённого addons.json.'
+    }
+
+    try {
+        $newObj = ConvertFrom-Json -InputObject $newRaw
+    } catch {
+        Fail "Новый addons.json не является корректным JSON: $($_.Exception.Message)"
+    }
+    $newCount = @($newObj.addons).Count
+    if ($newCount -ne $oldCount) {
+        Fail "Количество записей каталога изменилось ($oldCount -> $newCount); ожидается то же количество."
+    }
+    $newRustyIndexes = @()
+    for ($i = 0; $i -lt $newCount; $i++) {
+        $idPropNew = $newObj.addons[$i].PSObject.Properties['id']
+        if ($null -ne $idPropNew -and $idPropNew.Value -ceq 'rustypad') { $newRustyIndexes += $i }
+    }
+    if ($newRustyIndexes.Count -ne 1) {
+        Fail 'В новом addons.json должна быть ровно одна запись с id rustypad.'
+    }
+    if ($newRustyIndexes[0] -ne $rustyIndex) {
+        Fail 'Позиция записи rustypad в каталоге изменилась (недопустимо).'
+    }
     for ($i = 0; $i -lt $oldCount; $i++) {
-        if (($upstreamObj.addons[$i] | ConvertTo-Json -Depth 8) -ne ($newObj.addons[$i] | ConvertTo-Json -Depth 8)) {
-            Fail 'Существующие записи каталога изменились (это недопустимо).'
+        if ($i -eq $rustyIndex) { continue }
+        if ((ConvertTo-ComparableJson -Value $upstreamObj.addons[$i]) -cne (ConvertTo-ComparableJson -Value $newObj.addons[$i])) {
+            Fail "Запись каталога №$($i + 1) (кроме rustypad) изменилась после обновления — это недопустимо."
         }
     }
-    $last = $newObj.addons[$oldCount]
-    if ($last.id -ne 'rustypad' -or $last.version -ne $Version -or $last.files.x64.sha256 -ne $actualHash) {
-        Fail 'Добавленная запись не совпадает с проверенной.'
-    }
 
-    $newPath = Join-Path $dist 'addons.json.new'
-    [System.IO.File]::WriteAllText($newPath, $newRaw, (New-Object System.Text.UTF8Encoding($false)))
+    try {
+        $newEntryObj = $newEntryRaw | ConvertFrom-Json
+    } catch {
+        Fail "Обновлённая запись rustypad не является корректным JSON: $($_.Exception.Message)"
+    }
+    if ($newEntryObj.id -cne 'rustypad') {
+        Fail 'Обновлённая запись не является записью rustypad.'
+    }
+    foreach ($field in @('id', 'name', 'license', 'by', 'author', 'experimental', 'source')) {
+        $oldField = $oldEntryObj.PSObject.Properties[$field]
+        $newField = $newEntryObj.PSObject.Properties[$field]
+        if (($null -eq $oldField) -ne ($null -eq $newField)) {
+            Fail "Поле $field в записи rustypad было добавлено или удалено (недопустимо)."
+        }
+        if ($null -ne $oldField) {
+            if ((ConvertTo-ComparableJson -Value $oldField.Value) -cne (ConvertTo-ComparableJson -Value $newField.Value)) {
+                Fail "Поле $field в записи rustypad изменилось (недопустимо)."
+            }
+        }
+    }
+    if ($newEntryObj.version -cne $Version) {
+        Fail "Поле version в записи не совпадает с проверенной версией $Version."
+    }
+    $newSizeProp = $newEntryObj.files.x64.PSObject.Properties['size']
+    if ($null -eq $newSizeProp -or $newSizeProp.Value -is [string]) {
+        Fail 'Поле files.x64.size должно быть числом JSON.'
+    }
+    if ([int64]$newSizeProp.Value -ne [int64]$zipSize) {
+        Fail 'Размер в записи не совпадает с проверенным архивом.'
+    }
+    if ($newEntryObj.files.x64.url -cne $verifiedZipUrl) {
+        Fail 'URL архива в записи не совпадает с проверенным релизом.'
+    }
+    if ($newEntryObj.files.x64.sha256 -cne $actualHash) {
+        Fail 'SHA-256 в записи не совпадает с проверенным архивом.'
+    }
+    if ($iconUpdated -and $newEntryObj.icon -cne $verifiedIconUrl) {
+        Fail 'Ссылка icon в записи не совпадает с проверенным релизом.'
+    }
+    foreach ($si in @($screenshotUpdates.Keys)) {
+        if ($newEntryObj.screenshots[$si] -cne $screenshotUpdates[$si]) {
+            Fail 'Ссылки screenshots в записи не совпадают с ожидаемыми.'
+        }
+    }
+    if ((ConvertTo-ComparableJson -Value $expectedEntry) -cne (ConvertTo-ComparableJson -Value $newEntryObj)) {
+        Fail 'Обновлённая запись rustypad отличается от ожидаемой (изменены лишние поля).'
+    }
 
     # Minimal unified patch against upstream addons.json.
     $patchDir = Join-Path $tmp 'patch'
     New-Item -ItemType Directory -Path (Join-Path $patchDir 'a') -Force | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $patchDir 'b') -Force | Out-Null
-    [System.IO.File]::WriteAllText((Join-Path $patchDir 'a\addons.json'), $raw, (New-Object System.Text.UTF8Encoding($false)))
-    [System.IO.File]::WriteAllText((Join-Path $patchDir 'b\addons.json'), $newRaw, (New-Object System.Text.UTF8Encoding($false)))
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText((Join-Path $patchDir 'a\addons.json'), $raw, $utf8NoBom)
+    [System.IO.File]::WriteAllText((Join-Path $patchDir 'b\addons.json'), $newRaw, $utf8NoBom)
     $patchText = ''
     $gitDiffExit = -1
     $previousEap = $ErrorActionPreference
@@ -284,27 +755,108 @@ try {
     } finally {
         $ErrorActionPreference = $previousEap
     }
-    if ($gitDiffExit -ne 1 -or -not $patchText) {
-        Fail 'Не удалось сформировать универсальный патч addons.json через git diff.'
+    if ($gitDiffExit -ne 1 -or -not $patchText.Trim()) {
+        Fail 'Не удалось сформировать унифицированный патч addons.json через git diff (изменений нет?).'
     }
-    $removedLines = @($patchText -split "`n" | Where-Object { $_ -match '^-[^-]' })
-    if ($removedLines.Count -gt 0) {
-        Fail 'Патч содержит удалённые строки; ожидается только добавление записи.'
+
+    # Every changed line must be inside the rustypad entry (context lines from
+    # neighbours are fine and stay unchanged).
+    $oldEntryStartLine = Get-LineNumberAt $raw $entryStart
+    $oldEntryEndLine = Get-LineNumberAt $raw ($entryEnd - 1)
+    $newEntryStartLine = Get-LineNumberAt $newRaw $entryStart
+    $newEntryEndLine = Get-LineNumberAt $newRaw ($newEntryEnd - 1)
+    $oldLineNum = 0
+    $newLineNum = 0
+    foreach ($line in ($patchText -split "`n")) {
+        if ($line -match '^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@') {
+            $oldLineNum = [int]$Matches[1]
+            $newLineNum = [int]$Matches[2]
+            continue
+        }
+        if ($line.StartsWith('--- ') -or $line.StartsWith('+++ ') -or $line.StartsWith('diff --git ') -or $line.StartsWith('index ')) {
+            continue
+        }
+        if ($line.StartsWith('-')) {
+            if ($oldLineNum -lt $oldEntryStartLine -or $oldLineNum -gt $oldEntryEndLine) {
+                Fail "Патч изменяет строку $oldLineNum вне записи rustypad; это недопустимо."
+            }
+            $oldLineNum++
+        } elseif ($line.StartsWith('+')) {
+            if ($newLineNum -lt $newEntryStartLine -or $newLineNum -gt $newEntryEndLine) {
+                Fail "Патч изменяет строку $newLineNum вне записи rustypad; это недопустимо."
+            }
+            $newLineNum++
+        } elseif ($line.StartsWith(' ')) {
+            $oldLineNum++
+            $newLineNum++
+        }
     }
+
+    # Verify the patch applies cleanly to the upstream bytes and reproduces
+    # addons.json.new exactly.
+    $verifyDir = Join-Path $tmp 'verify'
+    New-Item -ItemType Directory -Path $verifyDir -Force | Out-Null
+    [System.IO.File]::WriteAllBytes((Join-Path $verifyDir 'addons.json'), $rawBytes)
+    $tmpPatch = Join-Path $tmp 'addons.patch'
+    [System.IO.File]::WriteAllText($tmpPatch, $patchText + "`n", $utf8NoBom)
+    $applyCheckExit = -1
+    $applyExit = -1
+    $applyMessages = @()
+    $previousEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $applyMessages = @(& git -C $verifyDir -c core.autocrlf=false apply --check $tmpPatch 2>&1 | ForEach-Object { "$_" })
+        $applyCheckExit = $LASTEXITCODE
+        if ($applyCheckExit -eq 0) {
+            $applyMessages = @(& git -C $verifyDir -c core.autocrlf=false apply $tmpPatch 2>&1 | ForEach-Object { "$_" })
+            $applyExit = $LASTEXITCODE
+        }
+    } catch {
+        $applyMessages += $_.Exception.Message
+    } finally {
+        $ErrorActionPreference = $previousEap
+    }
+    if ($applyCheckExit -ne 0) {
+        Fail ('Патч не проходит проверку git apply --check: ' + ($applyMessages -join ' '))
+    }
+    if ($applyExit -ne 0) {
+        Fail ('Патч не применяется через git apply: ' + ($applyMessages -join ' '))
+    }
+    $appliedBytes = [System.IO.File]::ReadAllBytes((Join-Path $verifyDir 'addons.json'))
+    $appliedText = [System.Text.Encoding]::UTF8.GetString($appliedBytes)
+    if (-not [string]::Equals($appliedText, $newRaw, [System.StringComparison]::Ordinal)) {
+        Fail 'Результат применения патча не совпадает с addons.json.new байт-в-байт.'
+    }
+
+    $dist = Join-Path $ProjectRoot 'dist'
+    New-Item -ItemType Directory -Path $dist -Force | Out-Null
+    $entryPath = Join-Path $dist 'addons-entry.json'
+    $newPath = Join-Path $dist 'addons.json.new'
     $patchPath = Join-Path $dist 'addons.patch'
-    [System.IO.File]::WriteAllText($patchPath, $patchText + "`n", (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText($entryPath, $newEntryRaw + "`n", $utf8NoBom)
+    [System.IO.File]::WriteAllText($newPath, $newRaw, $utf8NoBom)
+    [System.IO.File]::WriteAllText($patchPath, $patchText + "`n", $utf8NoBom)
 
     Write-Host ''
-    Write-Host 'Готово. Запись и патч созданы только из публичного релиза GitHub Actions.' -ForegroundColor Green
+    Write-Host 'Готово. Запись каталога обновлена только из публичного релиза GitHub Actions.' -ForegroundColor Green
     Write-Host "  Запись:  $entryPath"
     Write-Host "  Патч:    $patchPath"
+    Write-Host "  Каталог: $newPath"
     Write-Host "  Версия:  $Version (тег $tag)"
     Write-Host "  Архив:   $zipName ($zipSize байт)"
     Write-Host "  SHA-256: $actualHash"
     Write-Host "  CI run:  $($meta.run_url)"
+    if (-not $iconUpdated) {
+        Write-Host '  Icon:    ссылка оставлена без изменений (не указывала на релиз этого репозитория).' -ForegroundColor Yellow
+    }
+    if ($preservedScreenshots -gt 0) {
+        Write-Host "  Скриншоты: $preservedScreenshots оставлены без изменений (не наш формат raw.githubusercontent.com/$Repository/v.../...)." -ForegroundColor Yellow
+    }
     Write-Host ''
     Write-Host 'Дальше: проверьте тестовую установку через настоящий RustyFiles (ручной чек-лист),' -ForegroundColor Yellow
-    Write-Host 'затем оформите PR в gelenmedya/rustyfiles по docs\ADDON_SUBMISSION.md.' -ForegroundColor Yellow
+    Write-Host "загрузите $zipName на VirusTotal и укажите новую ссылку в PR." -ForegroundColor Yellow
+    Write-Host "Заголовок PR: rustypad in the add-on list is $Version" -ForegroundColor Yellow
+    Write-Host 'В PR меняйте только addons.json и следуйте docs\ADDON_SUBMISSION.md.' -ForegroundColor Yellow
 } finally {
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
 }
