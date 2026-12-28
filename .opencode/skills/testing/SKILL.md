@@ -113,8 +113,8 @@ skips final "press Enter" pauses, not owner clicks in RustyFiles).
   passed (127 executed + 11 file-symlink skips), debug + release builds,
   `cargo audit` 0.23.0 exit 0 (two allowed unmaintained-crate warnings).
   `test-recovery-e2e.bat` 8/8 (`E2E_RECOVERY_OK`). `package.bat` local build:
-  `dist\rustypad-0.1.1-x64.zip`, 6,578,834 bytes, SHA-256
-  `9f7fd00a19bc7f754f6b3b8665871f661b58e8b6640f9b07318cc691f8151529`
+  `dist\rustypad-0.1.1-x64.zip`, 6,579,007 bytes, SHA-256
+  `07595d8175e88413dd02688d95125ce7c220bc694c51a028ac467ca47f7f9967`
   (`origin: local-build`; never catalog values). `addon-check.bat`: Stage A
   PASS, Stages B/C `[----]`. Independent review: round 1 on base `50229b4`
   **APPROVE WITH FIXES** (no BLOCKER/HIGH; MEDIUM retarget-to-missing-target
@@ -345,8 +345,8 @@ post-0.1.0 local commits; nothing pushed/tagged/released/catalogued):
   resolution; `save_as_retargeted_message` strings/pure retarget logic are
   tested, the app branch is code-inspected only and the Save As retarget race
   itself is not automated. `test-recovery-e2e.bat` 8/8. `package.bat` local
-  build `dist\rustypad-0.1.1-x64.zip` (6,578,834 bytes, SHA-256
-  `9f7fd00a...8151529`, `origin: local-build`, never catalog values).
+  build `dist\rustypad-0.1.1-x64.zip` (6,579,007 bytes, SHA-256
+  `07595d81...f7f9967`, `origin: local-build`, never catalog values).
   `addon-check.bat` Stage A PASS, B/C `[----]`.
 - **Live file-dialog checks (2026-12-28, isolated `RUSTYPAD_CONFIG_DIR`;
   evidence in ignored `.agent/reports/live-dialog-*`):** hook ON Open EN/RU +

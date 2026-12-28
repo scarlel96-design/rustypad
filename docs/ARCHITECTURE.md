@@ -580,7 +580,7 @@ back to the real Windows dialog if `--pick` fails or times out.
   actual race was not injected live, and the Save As retarget race itself is
   not automated. `test-recovery-e2e.bat` passed 8/8 (`E2E_RECOVERY_OK`); local
   package `dist\rustypad-0.1.1-x64.zip`
-  (6,578,834 bytes, SHA-256 `9f7fd00a…8151529`) is `origin: local-build` and
+  (6,579,007 bytes, SHA-256 `07595d81…f7f9967`) is `origin: local-build` and
   must never be used as catalog provenance.
 - 0.1.1 file-dialog live checks (2026-12-28, isolated `RUSTYPAD_CONFIG_DIR`,
   evidence in ignored `.agent/reports/live-dialog-*`): hook ON Open EN/RU +

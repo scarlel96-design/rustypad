@@ -625,8 +625,8 @@ CI/tag release and public HTTPS RustyFiles install verification.
     CI/symlink-capable run. Junction retarget, hard-link and the single
     `ReplaceFileW` metadata test passed.
     `test-recovery-e2e.bat` 8/8 (`E2E_RECOVERY_OK`). `package.bat` local build
-    only: `dist\rustypad-0.1.1-x64.zip`, 6,578,834 bytes, SHA-256
-    `9f7fd00a...8151529` (`origin: local-build`; never catalog values).
+    only: `dist\rustypad-0.1.1-x64.zip`, 6,579,007 bytes, SHA-256
+    `07595d81...f7f9967` (`origin: local-build`; never catalog values).
     `addon-check.bat` Stage A PASS; Stages B/C `[----]` (stale 0.1.0 `dist\`
     entry; no real release metadata). Independent review: round 1 on base
     `50229b4` **APPROVE WITH FIXES** (no BLOCKER/HIGH; MEDIUM

@@ -101,8 +101,8 @@ temp artifacts cleaned; no fake data left in `dist`. The real network run
 against an actual `v0.1.1` release has **not** been done; the existing
 `dist\addons-entry.json`, `dist\addons.patch`, `dist\addons.json.new` are the
 stale 0.1.0 artifacts and must not be used. Local package values
-(`dist\rustypad-0.1.1-x64.zip`, 6,578,834 bytes, SHA-256
-`9f7fd00a19bc7f754f6b3b8665871f661b58e8b6640f9b07318cc691f8151529`) are
+(`dist\rustypad-0.1.1-x64.zip`, 6,579,007 bytes, SHA-256
+`07595d8175e88413dd02688d95125ce7c220bc694c51a028ac467ca47f7f9967`) are
 **local-only** and never go into the catalog.
 
 **Local verification status for the PR's "Tried" section (2026-12-28):** full

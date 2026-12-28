@@ -183,8 +183,8 @@ validation/catalog PR) have **not** started.
   symlink-capable run before release.**
 - `test-recovery-e2e.bat` **PASS 8/8** (`E2E_RECOVERY_OK`).
 - `package.bat` local build **PASS**: `dist\rustypad-0.1.1-x64.zip`
-  **6,578,834 bytes**, SHA-256
-  `9f7fd00a19bc7f754f6b3b8665871f661b58e8b6640f9b07318cc691f8151529`
+  **6,579,007 bytes**, SHA-256
+  `07595d8175e88413dd02688d95125ce7c220bc694c51a028ac467ca47f7f9967`
   (`origin: local-build`). **Local build only — not official/public release
   values; must not be put in the catalog.**
 - `addon-check.bat`: local readiness **Stage A PASS**; Stages B/C `[----]`
@@ -613,8 +613,8 @@ The 0.1.0 release facts below are historical and unchanged by the 0.1.1 work.
   `rustypad.exe`, README, LICENSE, THIRD_PARTY_NOTICES), `.sha256`,
   `rustypad-256.png`, local `package-manifest.json`; verifies ZIP entries, MZ
   header, icon 256×256, hash/size. Current 0.1.1 candidate local build
-  (2026-12-28): `dist\rustypad-0.1.1-x64.zip`, **6,578,834 bytes**, SHA-256
-  `9f7fd00a19bc7f754f6b3b8665871f661b58e8b6640f9b07318cc691f8151529`,
+  (2026-12-28): `dist\rustypad-0.1.1-x64.zip`, **6,579,007 bytes**, SHA-256
+  `07595d8175e88413dd02688d95125ce7c220bc694c51a028ac467ca47f7f9967`,
   `origin: local-build` (**local only — never for catalog**). Historical 0.1.0
   local build (2026-12-27): `dist\rustypad-0.1.0-x64.zip`, 6,528,611 bytes,
   SHA-256 `f325a8b788013e50d5638515f44e7751c063f41558542307d480cb312b32e22e`

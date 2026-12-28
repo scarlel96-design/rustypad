@@ -25,8 +25,8 @@ publication questions. Read `docs/RELEASE.md`, `docs/PROJECT_STATUS.md`,
   **11 file-symlink test bodies skipped locally** (non-admin, error 1314; not
   counted as verified; must run on CI or a symlink-capable machine),
   `test-recovery-e2e.bat` 8/8, `package.bat` local build
-  (`dist\rustypad-0.1.1-x64.zip`, 6,578,834 bytes, SHA-256
-  `9f7fd00a...8151529`, local-only), `addon-check.bat` Stage A PASS (B/C
+  (`dist\rustypad-0.1.1-x64.zip`, 6,579,007 bytes, SHA-256
+  `07595d81...f7f9967`, local-only), `addon-check.bat` Stage A PASS (B/C
   `[----]`), live dialog matrix, isolated stand local update simulation,
   rewritten `prepare-addon-entry.ps1` offline-tested 93/0 (7 scenarios, PS 5.1
   + 7.7.1). Independent review: round 1 on base `50229b4` **APPROVE WITH
@@ -423,8 +423,8 @@ and owner control are also required. Never claim binaries are code-signed.
   `save_as_retargeted_message` strings and pure retarget logic are tested; the
   Save As retarget race app branch is code-inspected only and the race itself
   is not automated. `test-recovery-e2e.bat` 8/8; local
-  package `dist\rustypad-0.1.1-x64.zip` 6,578,834 bytes, SHA-256
-  `9f7fd00a19bc7f754f6b3b8665871f661b58e8b6640f9b07318cc691f8151529`
+  package `dist\rustypad-0.1.1-x64.zip` 6,579,007 bytes, SHA-256
+  `07595d8175e88413dd02688d95125ce7c220bc694c51a028ac467ca47f7f9967`
   (local-only, never catalog values); `addon-check.bat` Stage A PASS, B/C
   `[----]`; rewritten `prepare-addon-entry.ps1` offline-tested 93 PASS/0 FAIL
   (7 scenarios, PS 5.1 + 7.7.1), real run pending release.

@@ -383,8 +383,8 @@ Current local verification (2026-12-28, 0.1.1 candidate): full `check.bat`
 `startup` (11 file-symlink bodies skipped locally); `cargo audit` 0.23.0 exit 0
 with two allowed unmaintained-crate warnings; `test-recovery-e2e.bat` 8/8
 (`E2E_RECOVERY_OK`); `package.bat` local build only
-(`dist\rustypad-0.1.1-x64.zip`, 6,578,834 bytes, SHA-256
-`9f7fd00a...8151529` — local-only, never catalog values); `addon-check.bat`
+(`dist\rustypad-0.1.1-x64.zip`, 6,579,007 bytes, SHA-256
+`07595d81...f7f9967` — local-only, never catalog values); `addon-check.bat`
 Stage A PASS with Stages B/C pending a real public release. Review history:
 round 1 **APPROVE WITH FIXES** on base `50229b4`; round 2 **APPROVE WITH
 FIXES** on the full candidate (no BLOCKER/HIGH); findings addressed, final
@@ -562,8 +562,8 @@ tagged, published or catalogued; no 0.1.1 catalog entry):
   hard-link and the single `ReplaceFileW`
   DACL/ADS/hidden/system/creation-time test passed. `test-recovery-e2e.bat`
   8/8 (`E2E_RECOVERY_OK`). `package.bat` local build only:
-  `dist\rustypad-0.1.1-x64.zip` 6,578,834 bytes, SHA-256
-  `9f7fd00a19bc7f754f6b3b8665871f661b58e8b6640f9b07318cc691f8151529`
+  `dist\rustypad-0.1.1-x64.zip` 6,579,007 bytes, SHA-256
+  `07595d8175e88413dd02688d95125ce7c220bc694c51a028ac467ca47f7f9967`
   (`origin: local-build`, never catalog values). `addon-check.bat`: Stage A
   PASS; Stages B/C `[----]` (no real 0.1.1 release/metadata/entry yet; stale
   `dist\` entry is 0.1.0). Independent review: round 1 **APPROVE WITH FIXES**

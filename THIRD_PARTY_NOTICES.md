@@ -6,9 +6,11 @@ below. Transitive dependencies are pinned in `Cargo.lock`; most are dual
 licensed under MIT or Apache-2.0, with a smaller number under permissive
 licenses such as BSD, ISC, Unicode-3.0, Zlib, BSL-1.0, MPL-2.0, or CC0-1.0.
 
-No RustyFiles source code is copied into this repository: RustyFiles' HyperGlass
+No RustyFiles source code is copied into this repository. RustyFiles' HyperGlass
 engine is used as the pinned git dependency `rf-glass` (RustyFiles is MIT
-licensed, Copyright (c) 2026 Özer Güzel). `vendor/gpui_renderer_d3d11` is a copy
+licensed, Copyright (c) 2026 Özer Güzel), and the official RustyFiles default
+file icon `file.svg` is included as the title-bar interface asset (see
+"Third-party artwork" below). `vendor/gpui_renderer_d3d11` is a copy
 of the official `gpui_renderer_d3d11` 0.3.0 crate (Apache-2.0) with a single
 line changed so GPUI's DirectComposition target is topmost; the change and its
 license file are documented in `vendor/gpui_renderer_d3d11/README.md`.
@@ -34,17 +36,25 @@ license file are documented in `vendor/gpui_renderer_d3d11/README.md`.
 `gpui-component` brings in its own dependency graph (including `gpui-base`),
 which is recorded in `Cargo.lock`.
 
-## Original artwork
+## Original artwork and third-party artwork
 
 The rustypad application icon (`assets/icon.svg`, `assets/icon-*.png`,
-`assets/rustypad.ico`) and interface icons in `assets/icons/` were created for
-this project. They do not copy RustyFiles artwork or any third-party logo.
+`assets/rustypad.ico`) and the interface icons in `assets/icons/` other than
+`file.svg` were created for this project.
+
+`assets/icons/file.svg` (the title-bar file mark) is copied from RustyFiles'
+official default file icon `crates/rf-ui/assets/icons/file.svg` in
+[`gelenmedya/rustyfiles`](https://github.com/gelenmedya/rustyfiles/blob/main/crates/rf-ui/assets/icons/file.svg).
+RustyFiles is MIT licensed, Copyright (c) 2026 Özer Güzel; the MIT License text
+below applies to it as well. Aside from that icon and the pinned `rf-glass`
+dependency, rustypad does not copy RustyFiles artwork or any third-party logo.
 
 ## License texts
 
 ### MIT License
 
-Applies to rustypad and to the MIT-licensed dependencies listed above.
+Applies to rustypad, RustyFiles (for the included `file.svg` icon), and the
+MIT-licensed dependencies listed above.
 
 ```text
 MIT License

@@ -236,8 +236,8 @@ claimed.
   symlink-capable run before release.
 - `test-recovery-e2e.bat` passed 8/8 (`E2E_RECOVERY_OK`).
 - `package.bat` local build passed: `dist\rustypad-0.1.1-x64.zip`
-  **6,578,834 bytes**, SHA-256
-  `9f7fd00a19bc7f754f6b3b8665871f661b58e8b6640f9b07318cc691f8151529`
+  **6,579,007 bytes**, SHA-256
+  `07595d8175e88413dd02688d95125ce7c220bc694c51a028ac467ca47f7f9967`
   (`origin: local-build`; **local-only**, not official/public release values and
   must not be placed in the catalog). `addon-check.bat` reports Stage A PASS;
   Stages B/C remain `[----]` because `dist\release-metadata.json` and a
