@@ -1576,7 +1576,7 @@ impl Editor {
             .flex_shrink_0()
             .child(
                 svg()
-                    .path("icons/brand-mark.svg")
+                    .path("icons/file.svg")
                     .size(px(20.0 * s))
                     .flex_shrink_0()
                     .text_color(p.accent),

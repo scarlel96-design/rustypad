@@ -13,7 +13,7 @@
 //! - [`materials`] applies real Windows materials and HyperGlass (`rf-glass`).
 //! - [`i18n`] holds every user-visible string (English and Russian).
 //! - [`recovery`] keeps local snapshots of unsaved text against forced exits.
-//! - [`assets`] embeds the original icon and interface icons.
+//! - [`assets`] embeds the application icon and interface icons.
 //! - [`app`] is the GPUI window, editor workflow, menus, and dialogs.
 
 pub mod app;
