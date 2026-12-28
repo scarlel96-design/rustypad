@@ -29,9 +29,11 @@ Use for any UI, editor state, event, theme, focus, window or API change.
 ## Architecture map
 
 - `src/app.rs` — `Editor` GPUI view (single window, single document). Holds
-  `Document`, `Entity<TextareaState>`, modified flag, dialogs/menu state,
-  `Settings`, resolved appearance/fonts/language, `LookWatcher`, `Materials`,
-  `RecoveryState` and focus handles. Do not split by rewriting stable code.
+  `Document`, `Entity<TextareaState>`, modified flag, dialogs/menu state
+  (including the localized `FileDialogError` modal and the Save As retarget
+  error), `Settings`, resolved appearance/fonts/language, `LookWatcher`,
+  `Materials`, `RecoveryState` and focus handles. Do not split by rewriting
+  stable code.
 - `src/look.rs` — pure look.json parsing/watcher. `src/theme.rs` — appearance
   priority, semantic palettes, `glass_washes`, font resolution,
   `apply_component_theme`. `src/materials.rs` — DWM + HyperGlass controller.
@@ -64,7 +66,7 @@ Use for any UI, editor state, event, theme, focus, window or API change.
   `i18n::unsaved_message(lang, recovery_write_failed)`. All are semantic-palette
   `danger` colour.
 - Menus/dialogs use semantic `Palette` from `theme.rs`; key contexts:
-  `rustyapdDialog` (`src/app.rs::DIALOG_CONTEXT`) with Enter confirm / Escape
+  `rustypadDialog` (`src/app.rs::DIALOG_CONTEXT`) with Enter confirm / Escape
   cancel; backdrop `.occlude()`; focus returns to editor.
 - Dialog scale/measure: buttons wrap with scale-aware max width; menus measure
   localized labels via `window.text_system().layout_line` and dynamic brand
@@ -112,17 +114,37 @@ cargo build --release --locked
   the UI thread every ≤2 s while typing/paused (large 16 MiB documents may
   jank; not benchmarked).
 - Single window/document; 0.1.0 is listed in RustyFiles (experimental, PR
-  #7018 merged 2026-12-27). Uncommitted 0.2.0 working-tree items (2026-12-28):
-  RustyFiles-style COM file dialogs (`IFileOpenDialog`/`IFileSaveDialog`,
-  RustyFiles picker via its per-user hook when enabled, startup clears
-  inherited `RUSTYFILES_CONFIG_DIR`/`RUSTYFILES_INSTANCE`/
-  `RUSTYFILES_MULTI_INSTANCE`) and symlink-aware/`ReplaceFileW` save safety
-  (retargeted-link conflict dialog has only Cancel + Reload from Disk) are
-  implemented and locally tested (full `check.bat` passed; 128 tests; 8
-  file-symlink tests skipped on the non-admin machine; reviewer APPROVE, no
-  BLOCKER/HIGH/MEDIUM). Tabs/find-replace/line numbers and the rest of the
-  Everyday comfort features are still planned/not implemented; nothing is
-  released yet (version still 0.1.0).
+  #7018 merged 2026-12-27; 24th of 25 entries at `fc23e843`/`b7be8850`,
+  `docs/addons.md` and `addons.json` unchanged in the 2026-12-28 audit).
+  **0.1.1 — Fixes and integration** is the current repository version, a
+  release candidate committed locally on `main` (base commit `50229b4` plus
+  local 0.1.1 review/release commits; local `main` ahead of `origin/main` =
+  `31ceda6` by the post-0.1.0 local commits; nothing pushed/tagged/released/
+  catalogued): RustyFiles-style COM file dialogs
+  (`IFileOpenDialog`/`IFileSaveDialog`, `FileDialogError` localized modal error
+  on failure, Cancel = `Ok(None)`, optional RustyFiles picker via its per-user
+  hook when enabled, standard Windows dialog otherwise; **no environment
+  mutation** — `RUSTYFILES_CONFIG_DIR`/`RUSTYFILES_INSTANCE`/
+  `RUSTYFILES_MULTI_INSTANCE`/`RUSTYFILES_LOOK` inherited unchanged, the
+  earlier clearing was removed) and symlink-aware/`ReplaceFileW` save safety
+  (retargeted-link conflict dialog has only Cancel + Reload from Disk; Save As
+  retarget race for a different path shows `save_as_retargeted_message`, whose
+  strings/pure retarget logic are tested while the app branch is code-inspected
+  only and the race is not automated; `resolve_target` captures `logical_path`
+  in the same pass so both fingerprint fields come from one resolution);
+  locally tested (`cargo test` reports 138 passed; 127 tests actually executed
+  = 81 unit + 24 `file_io` + 16 `recovery` + 6 `startup`; 11 file-symlink test
+  bodies skipped on the non-admin machine and not counted as verified).
+  Independent review: round 1 on base `50229b4` **APPROVE WITH FIXES** (no
+  BLOCKER/HIGH), round 2 on the full candidate **APPROVE WITH FIXES** (no
+  BLOCKER/HIGH; documentation/wording findings plus optional LOW fingerprint
+  hardening); all findings addressed and final delta re-review confirmed before
+  the local commit. Tabs/find-replace/line numbers and the rest of the
+  Everyday comfort features are planned for **0.2.0 only** and not implemented
+  in 0.1.1. RustyFiles has no generic add-on settings/editor contract
+  (`has_settings("rustypad") == false`); a Settings page / "default text
+  editor" toggle requires upstream changes and is not implemented in 0.1.1
+  (manual `text_editor_path` workaround only).
 - Windows DPI 125/150%, physical Cyrillic/IME and real drag/snap remain manual
   checklist items unless explicitly verified.
 - Local GPUI renderer patch is required for HyperGlass on official GPUI 0.3.0;

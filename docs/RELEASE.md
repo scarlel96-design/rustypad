@@ -1,26 +1,48 @@
 # Release process
 
 This document describes the technical release flow for rustypad. The owner's
-Russian step-by-step guide (`docs/FIRST_RELEASE.md`, like `OWNER_GUIDE.md` and
-`docs/MANUAL_TESTING.md`) is kept locally, ignored by Git, and is not part of
-the public repository.
+Russian step-by-step guides (`OWNER_GUIDE.md`, `docs/MANUAL_TESTING.md`; the
+historical first-release guide `docs/FIRST_RELEASE.md` covers 0.1.0 only) are
+kept locally, ignored by Git, and are not part of the public repository.
 
 ## Readiness stages (never merge them)
 
 - **Stage A — Local Add-on Ready**: local implementation, tests, isolated stand
   checks, local package (`origin: local-build`), documentation. rustypad 0.1.0
-  passed this stage.
+  passed this stage. **0.1.1 — Fixes and integration** (current repository
+  version 0.1.1, release candidate committed locally on `main`: base commit
+  `50229b4` plus local 0.1.1 review/release commits; local `main` ahead of
+  `origin/main` = `31ceda6` by the post-0.1.0 local commits; not pushed, tagged,
+  published or catalogued) has local evidence: full `check.bat` passed;
+  `cargo test` reports **138 passed**, **127 tests actually executed** = 81 unit
+  + 24 `file_io` + 16 `recovery` + 6 `startup`; **11 file-symlink test bodies
+  skipped locally** on the non-admin machine, error 1314, not counted as
+  verified — must run on CI or a symlink-capable machine before release;
+  `test-recovery-e2e.bat` 8/8; `package.bat` local build
+  (`dist\rustypad-0.1.1-x64.zip`, 6,550,352 bytes, SHA-256
+  `fa8bc3601cbf98a7a1c5030e499370cdc68121d6a7f37f1fa58c7707a835ab78`,
+  **local-only, never catalog values**); `addon-check.bat` Stage A PASS
+  (Stages B/C `[----]`); live dialog checks; isolated stand with local update
+  simulation; rewritten `prepare-addon-entry.ps1` offline-tested 93 PASS/0 FAIL
+  (7 scenarios, PS 5.1 + 7.7.1). Independent review: round 1 on base `50229b4`
+  **APPROVE WITH FIXES** (no BLOCKER/HIGH; MEDIUM retarget-to-missing-target
+  bug, MEDIUM stale 0.1.0/0.2.0 version/docs, LOW/NIT items); round 2 on the
+  full candidate **APPROVE WITH FIXES** (no BLOCKER/HIGH; documentation/wording
+  findings plus optional LOW fingerprint hardening); all findings addressed and
+  final delta re-review confirmed before the local commit; no broader approval
+  is claimed.
 - **Stage B — Release Ready**: public GitHub repository exists, public CI has
   passed, and the official package was built by `.github/workflows/release.yml`
   from a `vX.Y.Z` tag and attached to that tag's GitHub Release by
   `github-actions[bot]` with real SHA-256/size metadata. **Done for 0.1.0
   (2026-12-27):** clean-history public repo `thebefast6239/rustypad`
-  (`main` = tag `v0.1.0` = `31ceda6` at release time; local `main` later 4
-  commits ahead at `d674dd6`, plus uncommitted 0.2.0 work, not pushed), CI run
-  `52125419364` success, Release
-  run `52125424062` both jobs success, release `v0.1.0` published with 4 assets
-  (ZIP 6,528,740 bytes, SHA-256
-  `d1d6b8dc28574082d88cecdad8d28852695efd3dbfabc86da5bcf45d143880bd`).
+  (`main` = tag `v0.1.0` = `31ceda6` at release time; local `main` is now ahead
+  of `origin/main` (`31ceda6`) by the post-0.1.0 local commits, not pushed),
+  CI run `52125419364` success, Release run `52125424062` both jobs
+  success, release `v0.1.0` published with 4 assets (ZIP 6,528,740 bytes,
+  SHA-256 `d1d6b8dc28574082d88cecdad8d28852695efd3dbfabc86da5bcf45d143880bd`).
+  **0.1.1 is NOT Stage B yet:** nothing is pushed/tagged/released; the unchanged
+  workflow will title a `v0.1.1` release "rustypad 0.1.1".
 - **Stage C — Submission Ready**: install/Open/live look/Remove verified from
   the public HTTPS release, final catalog entry/patch generated from real CI
   metadata, upstream `cargo test -p rf-app --lib addons_page --locked` passed
@@ -30,17 +52,18 @@ the public repository.
   maintainer `gelenmedya` on 2026-12-27T21:05:44Z (merge commit
   `c4f5c9542496a844658bcefc757f35142ab2d3de`; only `addons.json`, +27/-0), and
   `rustypad` 0.1.0 is listed in upstream `addons.json` as a community add-on
-  marked **experimental** (24th of 25 entries at verified `main` `b7be8850`,
-  last `dockplay`). Maintainer commit `471d0a4c` reformatted only whitespace
-  and apostrophe escaping; parsed JSON is identical. `docs/ADDON_SUBMISSION.md`
-  is kept as the historical 0.1.0 record. Version-to-version update from a
-  second public release is still untested (only a local same-bytes simulation
-  exists). 0.2.0 is in progress in the uncommitted working tree (2026-12-28):
-  COM `IFileOpenDialog`/`IFileSaveDialog` dialogs and symlink-aware/`ReplaceFileW`
-  save safety are implemented and locally tested (full `check.bat` passed;
-  128 tests; 8 file-symlink tests skipped on the non-admin machine with error
-  1314; reviewer APPROVE, no BLOCKER/HIGH/MEDIUM); the version is still 0.1.0
-  and no 0.2.0 release, tag or catalog update exists yet.
+  marked **experimental** (24th of 25 entries at verified `main`
+  `b7be8850`/`fc23e843`, last `dockplay`). Maintainer commit `471d0a4c`
+  reformatted only whitespace and apostrophe escaping; parsed JSON is
+  identical. `docs/ADDON_SUBMISSION.md` keeps the historical 0.1.0 record and
+  has a 0.1.1 update section/draft. Version-to-version update from a second
+  public release is still untested (only local simulations exist). **0.1.1 is
+  NOT Stage C yet:** the rewritten `prepare-addon-entry.ps1` has only offline
+  tests (real network run pending the real release); no new VirusTotal link,
+  catalog PR or catalog-test rerun exists. RustyFiles has no generic add-on
+  Settings/editor contract; the "Use rustypad as the default text editor"
+  integration is not implemented in 0.1.1 (manual workaround only; see
+  `docs/INTEGRATION.md` §3.2).
 
 Local builds and local simulations never count as official CI provenance.
 
@@ -84,8 +107,10 @@ tags.
 
 ## Versioning and repository checks
 
-- Version lives in `Cargo.toml` (`version = "0.1.0"`); workspace/lock files are
-  committed. Tag is `v` + version (`v0.1.0`).
+- Version lives in `Cargo.toml` (`version = "0.1.1"` in the current repository),
+  `Cargo.lock` root and `assets/windows/rustypad.rc` (`VERSIONINFO 0,1,1,0`);
+  workspace/lock files are committed. Tag is `v` + version (`v0.1.1` after the
+  owner pushes the prepared local commit; `v0.1.0` is historical).
 - `release.yml` fails if the ref is not a tag, the tag is not `vX.Y.Z`, the
   `Cargo.toml` package name is not `rustypad`, the tag does not equal
   `v<version>`, or the checked-out `HEAD` differs from `GITHUB_SHA`.
@@ -351,11 +376,12 @@ Old pre-clean runs (`52118822362`/`52118855807`) are historical only, not
 provenance. Local mocked-`gh` scenarios, YAML/AST checks and the temp-dir
 bundle run remain valid local evidence, not a replacement for this run. The
 real-process recovery check (`test-recovery-e2e.bat`) passed 8/8 locally on
-2026-12-27 (see its section below). Post-release commits after `31ceda6`
-(script fixes `0635357`, `073a5c4`, docs `2f50c1d`, `d674dd6` and the
-uncommitted 0.2.0 working tree) are on local `main` (at the 0.1.0 release 3
-commits ahead of `origin`; now `d674dd6`, 4 ahead, not pushed) and are **not**
-in the published 0.1.0 archive.
+2026-12-27 (see its section below; also passed 8/8 on 2026-12-28 for the 0.1.1
+candidate). Post-release commits after `31ceda6` (script fixes `0635357`,
+`073a5c4`, docs `2f50c1d`, `d674dd6`, `50229b4` and the local 0.1.1
+review/release commits) are on local `main` (at the 0.1.0 release 3 commits
+ahead of `origin`; now ahead of `origin/main` = `31ceda6` by the post-0.1.0
+local commits, not pushed) and are **not** in the published 0.1.0 archive.
 
 ## Preparing the catalog entry (from the public release)
 
@@ -369,9 +395,10 @@ The script (fixed in `0635357`, CRLF-safe for Windows PowerShell 5.1 +
 `core.autocrlf=true`: passes `git -c core.autocrlf=false`, temporarily relaxes
 EAP around native git calls and checks `$LASTEXITCODE` explicitly; remote
 `git remote get-url` hardened too; and in `073a5c4`, single backslashes in the
-generated `description`/`usage` paths) resolves the repository from
-`-Repository owner/repo` or `git remote get-url origin`, computes the tag from
-`Cargo.toml`, queries the public GitHub Releases API, and verifies:
+generated `description`/`usage` paths; **rewritten in the 0.1.1 candidate**)
+resolves the repository from `-Repository owner/repo` or
+`git remote get-url origin`, computes the tag from `Cargo.toml`, queries the
+public GitHub Releases API, and verifies:
 
 - release is published (not draft/prerelease), `tag_name == vX.Y.Z`, author
   login `github-actions[bot]`;
@@ -385,20 +412,39 @@ generated `description`/`usage` paths) resolves the repository from
   four expected root names** (`LICENSE`, `README.md`, `THIRD_PARTY_NOTICES.md`,
   `rustypad.exe`) — no nested, extra, missing or personal files — and
   `rustypad.exe` starts with the MZ signature; `rustypad-256.png` is 256×256;
-- `addons-entry.json` is generated with those verified values, source repository,
-  owner as author, English summary/description/usage, release icon URL and raw
-  tag screenshot URLs;
-- upstream `addons.json` is fetched, the entry is appended at the end, existing
-  entries are verified unchanged, and a minimal unified patch (`dist\addons.patch`)
-  with only added lines is written along with `dist\addons.json.new` (this
-  append-only behavior was correct for the first 0.1.0 entry; it must be
-  extended with a replace-existing-entry mode before the next update).
+- **0.1.1 replace-in-place behavior:** upstream `addons.json` is fetched, must
+  contain **exactly one** `rustypad` entry, and only that entry is updated:
+  `version`, `files.x64.url`/`sha256`/`size`, plus the release `icon` URL and
+  version-tag `screenshots` URLs when they use the same repository release
+  layout. Unrelated entries, formatting, key order and other fields (`id`,
+  `name`, `license`, `by`, `author`, `experimental`, `source`, `summary`,
+  `description`, `usage`, `locales`, extra fields) are preserved. The script
+  validates parsed semantics and byte identity outside the entry, writes
+  `dist\addons-entry.json` (exact updated entry slice), `dist\addons.json.new`
+  and `dist\addons.patch`, checks that patch lines stay inside the entry and
+  that `git apply --check` + `git apply` produce byte-identical output, and
+  fails on a missing/duplicate entry or an already up-to-date catalog. The
+  optional `-UpstreamAddonsPath` parameter exists **only** for offline
+  patch-generation verification; release provenance still requires the public
+  GitHub release.
 
 If any check fails, the script exits with an error and writes no catalog entry;
-never substitute local built hashes or fake URLs.
+never substitute local built hashes or fake URLs. The **stale 0.1.0 local
+artifacts** currently in `dist\` (`addons-entry.json`, `addons.patch`,
+`addons.json.new`) must not be used for 0.1.1; the script overwrites them only
+after a real public 0.1.1 release exists.
 
-**Real result for `v0.1.0` (2026-12-27, final regenerated artifacts with fixes
-`0635357` + `073a5c4`):** plain invocation exit 0 against
+**0.1.1 offline verification of the rewrite:** temporary mock release values
+against the audit's upstream `addons.json` gave **93 PASS / 0 FAIL across 7
+scenarios** under Windows PowerShell 5.1 and PowerShell 7.7.1 (valid in-place
+update with count/index/other entries/byte identity/patch apply; missing entry
+fail; duplicate fail; extra fields/locale/arm64 preserved; already up to date
+fail; malformed JSON fail; temp artifacts cleaned; no fake data left in `dist`).
+A real network run against a published `v0.1.1` release has **not** happened.
+
+**Historical 0.1.0 result (2026-12-27, final regenerated artifacts with fixes
+`0635357` + `073a5c4`; the old script appended the first entry — these artifacts
+are stale for 0.1.1):** plain invocation exit 0 against
 <https://github.com/thebefast6239/rustypad/releases/tag/v0.1.0>, generating
 deterministic local/gitignored artifacts (not committed):
 `dist\addons-entry.json` 2,699 B (SHA-256
@@ -437,39 +483,69 @@ experimental (24th of 25 entries at verified `main` `b7be8850`, last
 `dockplay`). Maintainer commit `471d0a4c` reformatted the entry's whitespace and
 apostrophes only (semantic JSON identical).
 
-## Updating the listed add-on for a new version (e.g. 0.2.0; not done yet)
+## Updating the listed add-on for 0.1.1 (release candidate committed locally; not done yet)
 
-Status (2026-12-28): the 0.2.0 dialog and save-safety changes are implemented
-in the uncommitted working tree (base HEAD `d674dd6`). Full `check.bat`
-(`RUSTYPAD_NO_PAUSE=1`) passed locally (128 tests, audit 0.23.0 exit 0; 8
-file-symlink tests skipped locally with error 1314 — run on CI/symlink-capable
-machine first); reviewer APPROVE (no BLOCKER/HIGH/MEDIUM). `Cargo.toml` is
-still `0.1.0`; the steps below still have to be done, including the
-`prepare-addon-entry.ps1` replace mode.
+Status (2026-12-28): version is bumped to `0.1.1` in `Cargo.toml`,
+`Cargo.lock` root and `assets/windows/rustypad.rc`. The COM file-dialog/picker
+work and symlink-aware/`ReplaceFileW` save safety plus review fixes are
+committed locally on `main` (base commit `50229b4` plus local 0.1.1
+review/release commits). Full `check.bat` (`RUSTYPAD_NO_PAUSE=1`) passed
+locally: `cargo test` reports **138 passed**; **127 tests actually executed** =
+81 unit + 24 `file_io` + 16 `recovery` + 6 `startup`; **11 file-symlink test
+bodies skipped locally** with error 1314 (not counted as verified — must run
+on CI or a symlink-capable machine); audit 0.23.0 exit 0; `test-recovery-e2e.bat`
+8/8. Independent review: round 1 on base `50229b4` **APPROVE WITH FIXES** (no
+BLOCKER/HIGH; MEDIUM retarget-to-missing-target bug, MEDIUM stale 0.1.0/0.2.0
+version/docs, LOW/NIT items); round 2 on the full candidate **APPROVE WITH
+FIXES** (no BLOCKER/HIGH; documentation/wording findings plus optional LOW
+fingerprint hardening); all findings addressed and final delta re-review
+confirmed before the local commit; no broader approval is claimed.
+`scripts/prepare-addon-entry.ps1` now replaces the existing entry
+(offline-tested, not yet run against a real release). Local `main` is ahead of
+`origin/main`; nothing is pushed/tagged/released/catalogued; the current owner
+steps are also in the local Russian `OWNER_GUIDE.md`.
 
-1. Bump the version in `Cargo.toml`, commit on `main` (owner pushes — agents
-   never push), tag `vX.Y.Z`, and let the tag-triggered `release.yml` build and
-   publish the new ZIP/assets as `github-actions[bot]` (never upload by hand;
-   never full-rerun the workflow after publishing; keep `v0.1.0` immutable).
-2. Run `scripts\prepare-addon-entry.ps1` against the new public release.
-   **Current script limitation:** it **appends** a new `rustypad` entry and must
-   first be updated with a replace-existing-entry mode; the catalog already
-   contains `rustypad`, so appending would create a duplicate. Rerun against
-   the current upstream `main` (it moves fast).
-3. The PR must change only `addons.json` and **replace** the existing `rustypad`
-   entry in place: new `version`, release URL, SHA-256 and size. Include a
-   **new VirusTotal scan link** for the new ZIP in the PR (maintainer request;
-   `docs/addons.md` requires source review + CI ZIP SHA-256 + VirusTotal scan
-   before an update). Use the PR title style from `docs/addons.md` (example:
-   "rustypad in the add-on list is 0.2.0").
-4. Rerun `cargo test -p rf-app --lib addons_page --locked` (and
+1. The 0.1.1 changes are already committed locally on `main`; the owner pushes
+   `main` (`git push origin main`) after `git status` is clean and the local
+   guides stay ignored. Confirm CI on the pushed commit is green (symlink tests
+   should execute there; not yet observed). Owner pushes tag `v0.1.1`; the tag-triggered
+   `release.yml` builds and publishes the new ZIP/assets as
+   `github-actions[bot]` (never upload by hand; never full-rerun the workflow
+   after publishing; keep `v0.1.0` immutable). The unchanged workflow titles
+   the release "rustypad 0.1.1".
+2. Verify the GitHub Release: both jobs green, four assets by
+   `github-actions[bot]`, `release-metadata.json` `origin: github-actions` with
+   matching tag `v0.1.1`, hash/size; the local build hash `fa8bc360…835ab78` is
+   **not** the release value and never goes into the catalog.
+3. Owner uploads the published `rustypad-0.1.1-x64.zip` to VirusTotal and
+   copies the new link (the script does not create or add VirusTotal links).
+4. Run `scripts\prepare-addon-entry.ps1` against the real public release
+   (re-fetch current upstream `main`; it moves fast). Inspect
+   `dist\addons-entry.json`, `dist\addons.json.new`, `dist\addons.patch`:
+   exactly one `rustypad` entry replaced in place (same count/index 23 of 25
+   unless upstream changed), other entries byte-identical, `git apply --check`
+   against latest upstream `addons.json` passes. The old `dist\` files are
+   stale 0.1.0 artifacts and are overwritten by the script.
+5. The PR must change only `addons.json` and **replace** the existing
+   `rustypad` entry in place: new `version`, release URL, SHA-256 and size
+   (and release icon/screenshot tag URLs if generated). Include the **new
+   VirusTotal scan link** in the PR. PR title:
+   `rustypad in the add-on list is 0.1.1` (docs/addons.md style). English
+   description draft: `docs/ADDON_SUBMISSION.md`; concise notes: fixes
+   maintainer feedback (symlink resolution + `ReplaceFileW` preserving
+   DACL/ADS/hidden/system/creation time with regression tests), COM dialogs
+   with optional RustyFiles picker (not a documented API) and standard Windows
+   fallback, no Settings/editor integration claimed, no registry/network/
+   telemetry changes, `look.json` following, update replaces entry fields.
+6. Rerun `cargo test -p rf-app --lib addons_page --locked` (and
    `who_made_an_addon`) in a separate clone with the updated entry; check
    `git apply --check`/`git apply` in a temp clone.
-5. Maintainer feedback for the next version: "change the version, link, SHA-256
-   and size in the entry and put the new VirusTotal link in the pull request."
-6. After the new release is public, verify a **real version-to-version update**
-   from 0.1.0 in an isolated stand (`test-addon.bat` / lifecycle check) — still
-   untested until then.
+7. After the new release is public, verify a **real version-to-version update**
+   from public 0.1.0 to public 0.1.1 in an isolated stand (`test-addon.bat` with
+   a manifest pointing at the new entry / owner refresh); the 2026-12-28 local
+   stand update used the local ZIP and is a local simulation only.
+8. Do not merge/replace the `v0.1.0` release; do not require the maintainer to
+   merge anything; agents never push, tag, open PRs or contact the maintainer.
 
 ## Testing the public release
 
@@ -486,6 +562,20 @@ still `0.1.0`; the steps below still have to be done, including the
   `rustypad.exe` through Win32 window messages in an isolated temporary config
   (see "Local real-process recovery check" below). It is a local developer/QA
   check and is not part of `check.bat` or CI.
+- **0.1.1 candidate isolated stand (2026-12-28; local fixture, not a public
+  0.1.1 release):** public v0.1.0 install via the public HTTPS entry, Open with
+  unsaved text/snapshot; **local update simulation** 0.1.0 → 0.1.1 using
+  `dist\rustypad-0.1.1-x64.zip` (local build) via a local manifest
+  (`installed.json` 0.1.1, old 0.1.0 folder removed, `settings.json` bytes and
+  recovery snapshot preserved, new exe present); Open 0.1.1 with recovery offer
+  and restore; Remove while 0.1.1 ran with unsaved text (process ended, add-on
+  folder removed, settings/recovery preserved); standalone extracted 0.1.1
+  restore + Unicode/space file save; live `look.json` follow after update in the
+  standard add-on layout (dark sampled 27,27,27 → light 255,255,255 within
+  ~1.3 s without `RUSTYFILES_LOOK`). This was automated custom tooling in
+  ignored `.agent/`, not `test-addon-lifecycle.bat`, and not a verified public
+  update. A real **public 0.1.0 → 0.1.1 update** remains to be checked after
+  the release.
 - Public HTTPS release: after `dist\addons-entry.json` exists run
   `scripts\test-addon.ps1 -SkipPackage -PublicEntry dist\addons-entry.json`.
   That uses the real release URL/SHA-256/size in the isolated test copy.
@@ -518,8 +608,9 @@ still `0.1.0`; the steps below still have to be done, including the
     untitled document; handoff wrote the new-PID snapshot then removed the old
     source snapshot (single record).
   - **Not tested:** a real version-to-version update through a second public
-    release (only the earlier local same-bytes 0.1.0→0.1.1 manifest simulation);
-    the full interactive `test-addon-lifecycle.bat` remains owner-manual.
+    release (only local same-bytes simulations and the 2026-12-28 stand update
+    with the local 0.1.1 ZIP); the full interactive
+    `test-addon-lifecycle.bat` remains owner-manual.
 - Catalog test: in a separate clone of RustyFiles with the final entry applied
   to `addons.json`, run `cargo test -p rf-app --lib addons_page`. **Verified
   2026-12-27 before the merge with the FINAL regenerated artifacts** at
@@ -567,13 +658,14 @@ Phases:
    `-SkipPackage`; verifies the local ZIP hash/size; copies RustyFiles to
    `dist\test-addon\rustyfiles-copy`; writes the single local manifest
    `dist\test-addon\addons.json` (the only test manifest file; there is no
-   second manifest) with the `Cargo.toml` version (0.1.0); makes a
-   byte-identical copy named `rustypad-0.1.1-x64.zip` in
-   `dist\test-addon\lifecycle\`, clearly labelled as a **local update
-   simulation** (Phase 5 rewrites the same manifest file to version `0.1.1`
-   pointing at that copy with the same hash/size); extracts `rustypad.exe`
-   from the local ZIP into `dist\test-addon\lifecycle\standalone\` for the
-   standalone recovery check.
+   second manifest) with the `Cargo.toml` version (currently 0.1.1); makes a
+   byte-identical copy named for the next patch version (currently
+   `rustypad-0.1.2-x64.zip`; previously `rustypad-0.1.1-x64.zip` when the
+   version was 0.1.0) in `dist\test-addon\lifecycle\`, clearly labelled as a
+   **local update simulation** (Phase 5 rewrites the same manifest file to that
+   next version pointing at the copy with the same hash/size); extracts
+   `rustypad.exe` from the local ZIP into
+   `dist\test-addon\lifecycle\standalone\` for the standalone recovery check.
 2. **Install, Open and unsaved text**: launches the isolated RustyFiles copy and
    polls for `installed.json` under the isolated `addons\rustypad`, the
    executable `addons\rustypad\<version>\rustypad.exe`, `addons\look.json`
@@ -596,40 +688,44 @@ Phases:
    (for the restored modified untitled document) is kept in the isolated
    recovery folder on purpose, so later checks can prove it survives the
    update.
-5. **Local Update simulation**: reinstalls `0.1.0` from the local manifest,
-   opens it, records the recovery snapshot for the new process, switches the
-   isolated manifest (the same `dist\test-addon\addons.json` file) to the
-   `0.1.1` copy and asks the owner to Refresh and Update.
+5. **Local Update simulation**: reinstalls the current Cargo version (currently
+   `0.1.1`; previously `0.1.0`) from the local manifest, opens it, records the
+   recovery snapshot for the new process, switches the isolated manifest (the
+   same `dist\test-addon\addons.json` file) to the next-version copy (currently
+   `0.1.2`; previously `0.1.1`) and asks the owner to Refresh and Update.
    **Recovery-dialog caveat:** because Phase 4 left its standalone snapshot in
-   the isolated recovery folder, opening `0.1.0` again (Step B) shows the
-   "Unsaved text recovered" dialog for that older snapshot. The script prints
-   a prominent warning before Step A and in Step B: press **Not Now
-   (Escape)** — do **not** press Restore (Enter) or Discard, because either
+   the isolated recovery folder, opening the current version again (Step B)
+   shows the "Unsaved text recovered" dialog for that older snapshot. The
+   script prints a prominent warning before Step A and in Step B: press **Not
+   Now (Escape)** — do **not** press Restore (Enter) or Discard, because either
    consumes/deletes the kept snapshot and makes the "other recovery snapshots
    preserved" check fail (the failure message explains this and asks to rerun
    the scenario). The same "Not Now (Escape)" reminder is printed for the
-   optional Open of `0.1.1` in Step E.
-   Checks: `installed.json` version `0.1.1`,
-   `addons\rustypad\0.1.1\rustypad.exe` byte-identical to the `0.1.0`
-   executable from the local package, the old `0.1.0` folder removed when no
+   optional Open of the next version in Step E.
+   Checks: `installed.json` version equals the next version,
+   `addons\rustypad\<next>\rustypad.exe` byte-identical to the current-version
+   executable from the local package, the old version folder removed when no
    old process is running (otherwise a note that a running old instance may
    keep its folder until its window is closed, which is upstream RustyFiles
    behaviour), `look.json` intact, the recorded recovery snapshot and settings
-   preserved, and optionally that Open launches `0.1.1` from its own folder.
+   preserved, and optionally that Open launches the next version from its own
+   folder.
 6. **Cleanup and summary**: stops only processes under `dist\test-addon`,
    prints PASS/FAIL/NOTE results, writes `dist\test-addon\lifecycle-report.json`
    (`origin: local-simulation`, summary counts and every check; document text
    is never included) and exits non-zero if any check failed.
 
-The `0.1.1` update is the same bytes as the local `0.1.0` package under a
-newer version label; it tests RustyFiles' update mechanism and rustypad's data
+The simulated update is the same bytes as the local package under the next
+patch version label; it tests RustyFiles' update mechanism and rustypad's data
 preservation locally, not a real release-to-release upgrade. The public HTTPS
-install/Open/live look/Remove + recovery check was verified on 2026-12-27 (see
-"Testing the public release" above); a real version-to-version update through a
-second public release is still untested, and this full interactive owner-click
-flow has not been run end to end yet. The 0.2.0 release (in progress in the
-uncommitted working tree; not released yet) is the planned first real
-version-to-version update test.
+install/Open/live look/Remove + recovery check was verified for 0.1.0 on
+2026-12-27 (see "Testing the public release" above); the 2026-12-28 0.1.1
+candidate stand used custom automation covering the equivalent public 0.1.0
+install, local update simulation to the local 0.1.1 ZIP, Remove,
+standalone/restore and look follow. A real version-to-version update through
+two public releases is still untested, and this full interactive owner-click
+flow has not been run end to end yet. The public 0.1.0 → 0.1.1 update is the
+next planned real version-to-version update test after release.
 
 ## Local real-process recovery check (`test-recovery-e2e.bat`)
 
@@ -684,7 +780,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test-recovery-e2e.ps
   `Get-FileHash` module cmdlet, so the `.bat` path also works under Windows
   PowerShell 5.1 when the caller exported a PowerShell 7 `PSModulePath`; a
   hashing failure is reported as `hashError=...` in the failing check detail
-  instead of appearing as `snapshot=none`. It has not run on GitHub Actions or
+  instead of appearing as `snapshot=none`. Re-run on 2026-12-28 for the 0.1.1
+  candidate: passed 8/8 (`E2E_RECOVERY_OK`). It has not run on GitHub Actions or
   another machine. It is timing-sensitive on a heavily loaded desktop: if an
   Enter/Restore check times out, rerun once; it is not part of CI.
 

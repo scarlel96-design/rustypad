@@ -572,33 +572,106 @@ CI/tag release and public HTTPS RustyFiles install verification.
 - **Post-acceptance (2026-12-27/28):** PR #7018 merged by `gelenmedya` on
   2026-12-27T21:05:44Z (merge commit `c4f5c954`); `rustypad` 0.1.0 is listed in
   upstream `addons.json` as a community add-on marked experimental (24th of 25
-  entries at verified `main` `b7be8850`, last `dockplay`; maintainer commit
-  `471d0a4c` reformatted spacing/apostrophes only). `docs/ADDON_SUBMISSION.md`
-  is the historical 0.1.0 PR record.
-- **0.2.0 working tree (2026-12-28, uncommitted on base HEAD `d674dd6`; version
-  still 0.1.0):** blocks A and B are implemented and locally verified —
-  RustyFiles-style COM `IFileOpenDialog`/`IFileSaveDialog` dialogs with
-  `use_default_picker_session` clearing inherited RustyFiles instance env vars
-  (8 live dialog scenarios passed; RustyFiles picker when its per-user hook is
-  enabled; not a documented add-on API); symlink/junction-aware saving with
-  `ReplaceFileW` (creation time/DACL/ADS/hidden verified locally; hard links
-  broken; retarget conflict; error mapping 1175–1177; temp path shown without
-  the `\\?\` prefix; existing paths compared by canonical final path). Full
-  `check.bat` (`RUSTYPAD_NO_PAUSE=1`) passed on 2026-12-28: fmt/check/clippy,
-  tests (128 passed: 77 unit + 29 `file_io` + 16 `recovery` + 6 `startup`,
-  including a cross-folder symlink test), debug + release builds, `cargo audit`
-  0.23.0 exit 0 (2 allowed warnings). 8 file-symlink tests skipped on this
-  non-admin machine (error 1314; they fail instead of skipping under
-  `CI`/`GITHUB_ACTIONS`) and still need a CI/symlink-capable run. Independent
-  reviewer verdict: APPROVE (no BLOCKER/HIGH/MEDIUM); LOW fixes applied;
-  residual risk: symlink tests could not execute locally. Fresh upstream check
-  2026-12-27 21:48–21:51 UTC:
-  `main` identical to `b7be8850`, docs/releases unchanged, no contract change.
-  Still pending: commit, version bump/tag/release, catalog update tooling
-  (replace the existing entry), new VirusTotal link and PR title style,
-  "Everyday comfort" features, optional `locales`, real version-to-version
-  update, owner manual checks. Remaining manual checks: full interactive
-  `test-addon-lifecycle.bat`, DPI 125/150%, physical Cyrillic/IME, forced
-  GPU/old-Windows fallback, full appearance-control click-through, second
-  public release update, ARM64; for 0.2.0 also RustyFiles-not-running picker,
-  file selection in the picker, isolated stand and lifecycle.
+  entries at verified `main` `b7be8850` and byte-identical `addons.json` at the
+  2026-12-28 audit `fc23e843`, last `dockplay`; maintainer commit `471d0a4c`
+  reformatted spacing/apostrophes only; full PR discussion: 3 issue comments, 0
+  reviews, no follow-up after merge). `docs/ADDON_SUBMISSION.md` keeps the
+  historical 0.1.0 PR record and adds the 0.1.1 update draft.
+- **0.1.1 release candidate (2026-12-28; committed locally on `main`, base
+  commit `50229b4` on `d674dd6` plus local 0.1.1 review/release commits;
+  version 0.1.1 in `Cargo.toml`, `Cargo.lock` root and
+  `assets/windows/rustypad.rc`; local `main` ahead of `origin/main` (`31ceda6`)
+  by the post-0.1.0 local commits; nothing pushed/tagged/released/catalogued):**
+  - Implemented and locally verified: COM
+    `IFileOpenDialog`/`IFileSaveDialog` dialogs with `FileDialogError` localized
+    modal error (Cancel is `Ok(None)`); **no environment mutation** (the
+    earlier `use_default_picker_session` clearing was removed after source
+    review because it broke env-isolated instances; `RUSTYFILES_CONFIG_DIR`,
+    `RUSTYFILES_INSTANCE`, `RUSTYFILES_MULTI_INSTANCE`, `RUSTYFILES_LOOK`
+    untouched); optional RustyFiles picker when its per-user hook is enabled
+    (not a documented add-on API; hook bypasses `RUSTYFILES_WINDOWS_DIALOG=1`,
+    `RUSTYFILES_DIALOG_OFF=1`; DLL fallback source-verified). Live dialog
+    matrix: hook ON Open EN/RU + Save As EN; hook OFF Open EN/RU/Save As EN →
+    standard Windows `#32770` dialog; overwrite prompt; opening an existing
+    file by row; Cancel/focus; Unicode + spaces; recovery during an open
+    dialog; isolated env → picker-only RustyFiles process using the isolated
+    config, normal sessions untouched.
+  - Save safety: symlink/junction resolution updating the target in place,
+    `ReplaceFileW` for existing Windows files (the single preservation test
+    `windows_replace_preserves_hidden_ads_acl_and_creation_time` asserts hidden
+    and system attributes plus DACL, ADS and creation time), hard links broken,
+    retarget conflict including retarget to missing/directory/changed junction
+    parent via `logical_target`/`is_retargeted`, localized
+    `ReadFileError::SymlinkLoop`, Save As retarget race error
+    `save_as_retargeted_message`, error mapping 1175–1177 with kept temp and
+    honest messages (temp path without `\\?\` prefix via `display_path`).
+    `resolve_target` captures `logical_path` in the same pass, so
+    `DiskFingerprint.resolved_target` and `logical_target` come from one
+    resolution (load: one `resolve_target` call; after save: the final
+    `second` `ResolvedTarget`), with no independent second parent resolution.
+    `save_as_retargeted_message` EN/RU strings and pure `is_retargeted`/retarget
+    logic are unit/integration tested; the app branch
+    (`is_open_document_path`/`handle_save_error`) is code-inspected only, the
+    actual race was not injected live, and the Save As retarget race itself is
+    not automated. Known limits: link-swap/external-change/absent-target races
+    best-effort; temp inherits folder ACL; EFS/owner/SACL not claimed.
+  - Full `check.bat` (`RUSTYPAD_NO_PAUSE=1`) passed on 2026-12-28:
+    fmt/check/clippy, `cargo test` reports **138 passed** with **127 tests
+    actually executed** = 81 unit + 24 `file_io` + 16 `recovery` + 6 `startup`,
+    debug + release builds, `cargo audit` 0.23.0 exit 0 (2 allowed warnings).
+    **11 file-symlink test bodies skipped locally** on this non-admin machine
+    (error 1314; explicit `SKIP`; helper panics/fails instead of skipping under
+    `CI`/`GITHUB_ACTIONS`) and not counted as verified; they still need a
+    CI/symlink-capable run. Junction retarget, hard-link and the single
+    `ReplaceFileW` metadata test passed.
+    `test-recovery-e2e.bat` 8/8 (`E2E_RECOVERY_OK`). `package.bat` local build
+    only: `dist\rustypad-0.1.1-x64.zip`, 6,550,352 bytes, SHA-256
+    `fa8bc360...835ab78` (`origin: local-build`; never catalog values).
+    `addon-check.bat` Stage A PASS; Stages B/C `[----]` (stale 0.1.0 `dist\`
+    entry; no real release metadata). Independent review: round 1 on base
+    `50229b4` **APPROVE WITH FIXES** (no BLOCKER/HIGH; MEDIUM
+    retarget-to-missing-target bug, MEDIUM stale 0.1.0/0.2.0 version/docs,
+    LOW/NIT items); round 2 on the full candidate **APPROVE WITH FIXES** (no
+    BLOCKER/HIGH; documentation/wording findings plus optional LOW fingerprint
+    hardening); all findings addressed and final delta re-review confirmed
+    before the local commit; residual risk: the 11 symlink bodies could not
+    execute locally.
+  - Isolated stand (custom automation, local fixture): public 0.1.0 install via
+    HTTPS entry; local update simulation 0.1.0 → local 0.1.1 ZIP
+    (`installed.json` 0.1.1, old folder removed, settings/recovery preserved);
+    Open 0.1.1 recovery restore; Remove with unsaved text; standalone 0.1.1
+    restore/save (Unicode+spaces); look.json live follow after update (dark
+    27,27,27 → light 255,255,255 ~1.3 s without `RUSTYFILES_LOOK`). Local
+    simulation only; real public 0.1.0 → 0.1.1 update untested; full
+    interactive `test-addon-lifecycle.bat` not run end to end.
+  - Upstream audit 2026-12-28 (upstream-guardian): `main` = `fc23e843`
+    ("rustyfiles 1.3.5-beta.3"), 15 commits since `b7be8850`, zero net `.rs`
+    changes; `docs/addons.md` unchanged since `52ab3c6c`; `addons.json`
+    byte-identical to baseline (91,383 bytes, 25 entries, rustypad 24th, last
+    `dockplay`); no contract/`look.json` change; no mandatory adaptation.
+    RustyFiles has no generic add-on settings/editor contract
+    (`has_settings("rustypad") == false`); the "Use rustypad as the default
+    text editor" Settings integration is **not implemented** (manual
+    `text_editor_path` workaround only; upstream work needed; owner's Zed
+    setting untouched).
+  - Catalog tooling: `scripts/prepare-addon-entry.ps1` rewritten to replace
+    the existing entry in place (version, x64 URL/SHA-256/size, release-based
+    icon/screenshot tag URLs; preserves unrelated entries/fields/formatting;
+    validates patch + `git apply` byte equality; fails on missing/duplicate/
+    unchanged). Offline mock test: 93 PASS/0 FAIL across 7 scenarios under PS
+    5.1 and 7.7.1. Real network run against a published `v0.1.1` release not
+    done yet.
+  - Still pending: owner push of `main`; CI on the pushed commit (symlink tests
+    expected to run; not yet observed); owner tag `v0.1.1` and GitHub Actions
+    release (unchanged workflow titles it "rustypad 0.1.1", 4 assets by
+    `github-actions[bot]`); New VirusTotal link; real
+    `prepare-addon-entry.ps1` run; replace catalog entry in place; PR titled
+    `rustypad in the add-on list is 0.1.1`; rerun catalog tests; real public
+    0.1.0 → 0.1.1 update; owner manual checks. 0.2.0 "Everyday comfort"
+    features (tabs, find/replace, line numbers, recent files, font selection,
+    drag and drop, larger files) and optional `locales` are planned only.
+  - Remaining manual/unverified: full interactive `test-addon-lifecycle.bat`,
+    DPI 125/150%, physical Cyrillic/IME, forced GPU/old-Windows fallback, full
+    appearance-control click-through, full native dialog visual pass,
+    RustyFiles hook unavailable live simulation, second public release update,
+    ARM64; no code signing.

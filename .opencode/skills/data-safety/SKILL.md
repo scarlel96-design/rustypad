@@ -26,15 +26,18 @@ data-loss risk.
 
 ## Writing (`file_io::write_text_file` is the only allowed save path)
 
-Current implementation (unreleased 0.2.0 working tree, 2026-12-28; the 0.1.0
-release used temp+rename only):
+Current implementation (0.1.1 release candidate committed locally on `main`,
+2026-12-28: base commit `50229b4` plus local 0.1.1 review/release commits; the
+0.1.0 release used temp+rename only):
 
 - **Resolve first (`resolve_target`).** `std::path::absolute(logical)`, then
   canonicalize the parent folder (follows intermediate symbolic links and
   directory junctions) and follow the leaf symlink chain with
   `symlink_metadata`/`read_link` up to `MAX_SYMLINK_HOPS = 64` (absolute and
   relative targets; root-relative targets joined like Windows). Result:
-  resolved non-link path + `exists`. Missing parent → `ParentMissing`; access
+  resolved non-link path + `exists` + `logical_path` (canonical location of
+  the logical path itself without following a leaf link), captured in the
+  **same resolution pass**. Missing parent → `ParentMissing`; access
   denied → `PermissionDenied`; loop (Windows error 1921, Unix `ELOOP`) or >64
   hops → `SymlinkLoop`; other → `SaveError::Io`. **The link itself is never
   replaced or deleted** (except the old 0.1.0 release behavior).
@@ -42,10 +45,21 @@ release used temp+rename only):
   `document.path`, window title, dialogs and messages (e.g. `ReadOnly(logical)`).
   `SaveExpectation`: `Absent` → `Conflict(Appeared)` if a target exists;
   `ConfirmedOverwrite` → accepts existing file or dangling link; `Match(fp)` →
-  missing target `Conflict(DeletedExternally)`, directory `IsDirectory`,
   retargeted resolved path `Conflict(Retargeted)` first (even with identical
-  content/len/mtime), then changed len/mtime/SHA-256 `Conflict(ModifiedExternally)`.
-  Directories/read-only targets are refused.
+  content/len/mtime), **including retarget to a missing target, to a directory
+  or with a changed junction parent** (`DiskFingerprint.logical_target` +
+  `is_retargeted`), then a deleted file/link → `Conflict(DeletedExternally)`,
+  directory `IsDirectory`, changed len/mtime/SHA-256 `Conflict(ModifiedExternally)`.
+  Directories/read-only targets are refused. Reading through a link loop is
+  localized `ReadFileError::SymlinkLoop` EN/RU (0.1.1 review fix). A Save As
+  retarget race for a **different chosen path** shows
+  `save_as_retargeted_message` instead of offering Reload (which would load a
+  foreign link into the current document); a retarget of the document's own
+  path keeps `Cancel` + `Reload from Disk`. The EN/RU strings and pure
+  `is_retargeted`/retarget logic are unit/integration tested; the app branch
+  (`is_open_document_path`/`handle_save_error`) is code-inspected only, the
+  actual race was not injected live, and the Save As retarget race itself is
+  not automated.
 - **Temp:** unique sibling `.name.rustypad-<pid>-<attempt>.tmp` in the resolved
   target's folder with `create_new` (retry to 100), `write_all` + `sync_all`,
   drop handle. Verify expectation again; if the resolved path changed →
@@ -55,11 +69,19 @@ release used temp+rename only):
   `REPLACEFILE_WRITE_THROUGH`, no `IGNORE_*`; no backup name; same folder meets
   the same-volume requirement). If the target is absent (new file, dangling
   link whose target folder exists) or non-Windows → `fs::rename(temp, target)`.
-  Preserved locally verified: creation time, DACL, ADS, hidden attribute (and
-  per Windows docs short name/object ID/encryption/compression, but do not
-  claim EFS/owner/SACL). Hard links are broken by `ReplaceFileW` (other
-  hard-link names keep old content). `DiskFingerprint` records
-  `resolved_target: Option<PathBuf>` and the post-save checksum/length.
+  Preserved locally verified: creation time, DACL, ADS, hidden and system
+  attributes — asserted by the single Windows preservation test
+  `windows_replace_preserves_hidden_ads_acl_and_creation_time`, which checks
+  hidden and system attributes plus DACL (SDDL), ADS and creation time; there
+  is no separate attribute test. Per Windows docs it also preserves short
+  name/object ID/encryption/compression, but rustypad does not claim or test
+  EFS/owner/SACL preservation. Hard links are
+  broken by `ReplaceFileW` (other hard-link names keep old content).
+  `DiskFingerprint` records `resolved_target: Option<PathBuf>`,
+  `logical_target: Option<PathBuf>` and the post-save checksum/length; both
+  fingerprint fields come from one resolution (at load one `resolve_target`
+  call; after save from the final `second` `ResolvedTarget`), with no
+  independent second parent resolution.
 - **Error mapping:** `ReplaceFileW` Win32 2 → `Conflict(DeletedExternally)`
   (not `ParentMissing`), 5/32/33 → `PermissionDenied`, 1175 →
   `ReplaceRemoveFailed`, 1176 → `ReplaceMoveFailed`, 1177 → `ReplaceIncomplete`,
@@ -89,10 +111,14 @@ release used temp+rename only):
 - Save As relies on Windows' own overwrite prompt for an existing chosen path
   (`FOS_OVERWRITEPROMPT`).
 - Documented limits (do not silently "fix" without a dedicated task):
-  - a link swap between the final resolution re-check and `ReplaceFileW` is a
-    best-effort race (no handle-relative NT API); Windows `ReplaceFileW`
+  - a link swap between the final resolution re-check and `ReplaceFileW`/rename
+    is a best-effort race (no handle-relative NT API); Windows `ReplaceFileW`
     requires the replacement on the same volume, met because the temp is
     created in the target folder;
+  - an external content change between the second hash check and `ReplaceFileW`
+    is best-effort; the absent-target rename can overwrite a file that appeared
+    concurrently; the temp file inherits the folder ACL, so a kept 1175–1177
+    temp can be broader than a restrictive target DACL;
   - EFS detection is not implemented; EFS/encryption/compression/owner/SACL
     preservation is not claimed or verified; hard links are broken (by design
     of `ReplaceFileW`, documented and tested);
@@ -200,22 +226,33 @@ release used temp+rename only):
 - Changes here need unit/integration tests with temp directories (never real
   user documents): encoding/BOM, CRLF/LF, binary/oversize refusal, conflict
   detection, read-only/dir errors, atomic failure leaves target untouched,
-  junction folder following, hard-link alias behavior, Windows `ReplaceFileW`
-  preservation (hidden/ADS/DACL/creation time), symlink target/relative-chain
-  save, cross-folder symlink save (target updated, no temp debris in the link
-  folder, plus Save As over it), Save As over a symlink, retargeted-link
-  conflict, read-only target behind a link, dangling-link policy, symlink
-  loop, `ReplaceFileW` error mapping + kept temp + `display_path`
-  verbatim-prefix stripping, recovery roundtrip/identity/corruption/handoff/
-  stale-temp/multi-instance (`tests/file_io.rs` 29 integration tests;
-  `tests/recovery.rs` 16 integration tests with real child processes; unit
-  tests in `src/file_io.rs`, `src/recovery.rs` and `src/i18n.rs`). **8
-  file-symlink tests skip their bodies on a non-admin machine without Developer
-  Mode** (Windows error 1314; explicit `SKIP`; they fail instead of skipping
-  when `CI`/`GITHUB_ACTIONS` is set) — never report them as verified locally;
-  run on CI or a symlink-capable (Developer Mode/elevated) machine. Full
-  `check.bat` passed on 2026-12-28 with 128 tests (77 unit + 29 `file_io` + 16
-  `recovery` + 6 `startup`); reviewer APPROVE (no BLOCKER/HIGH/MEDIUM).
+  junction folder following and junction retarget, hard-link alias behavior,
+  the single Windows `ReplaceFileW` preservation test
+  (`windows_replace_preserves_hidden_ads_acl_and_creation_time`: hidden +
+  system plus DACL/ADS/creation time),
+  symlink target/relative-chain save, cross-folder symlink save (target
+  updated, no temp debris in the link folder, plus Save As over it), Save As
+  over a symlink, retargeted-link conflicts (existing/missing/directory target,
+  identical metadata), deleted symlink, read-only target behind a link,
+  dangling-link policy, symlink loop (read + save), `ReplaceFileW` error
+  mapping + kept temp + `display_path` verbatim-prefix stripping, recovery
+  roundtrip/identity/corruption/handoff/stale-temp/multi-instance
+  (`tests/file_io.rs` 35 test functions, 24 executed locally; `tests/recovery.rs`
+  16 integration tests with real child processes; unit tests in
+  `src/file_io.rs`, `src/recovery.rs` and `src/i18n.rs`). **11 file-symlink
+  test bodies skip on a non-admin machine without Developer Mode** (Windows
+  error 1314; explicit `SKIP`; they fail instead of skipping when
+  `CI`/`GITHUB_ACTIONS` is set) — never report them as verified locally; run
+  on CI or a symlink-capable (Developer Mode/elevated) machine. Full
+  `check.bat` passed on 2026-12-28: `cargo test` reports **138 passed**;
+  **127 tests actually executed** = 81 unit + 24 `file_io` + 16 `recovery` + 6
+  `startup`; 11 file-symlink bodies skipped locally (not counted as verified).
+  Independent review: round 1 on base `50229b4` **APPROVE WITH FIXES** (no
+  BLOCKER/HIGH), round 2 on the full candidate **APPROVE WITH FIXES** (no
+  BLOCKER/HIGH; documentation/wording findings plus optional LOW fingerprint
+  hardening); all findings addressed and final delta re-review confirmed before
+  the local commit. Local package hash/size is local-only, never catalog
+  values.
 - `test-recovery-e2e.bat` (`scripts/test-recovery-e2e.ps1`) is the automated
   real-process check (Win32 window messages, isolated temp config,
   `E2E_RECOVERY_OK`) — requires an interactive desktop, not in `check.bat`/CI,

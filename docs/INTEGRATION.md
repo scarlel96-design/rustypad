@@ -54,7 +54,7 @@ claim partnership with or endorsement by the RustyFiles author.
   settings-search fix); no dialog env var or API was added. Releases unchanged
   (`v1.3.4` stable, `v1.3.5-beta.2` prerelease); `rf-gpui` pin unchanged.
   Installed main RustyFiles was observed as `1.3.5-nightly.20261227.ga6a400d`.
-- **Fresh check for 0.2.0 dialog work (2026-12-27 21:48–21:51 UTC,
+- **Fresh check for the 0.1.1 work (2026-12-27 21:48–21:51 UTC,
   upstream-guardian):** `main` was still
   `b7be8850e69ed6e1def58d20178dfd16e7b3a38d` (zero commits since the
   21:25–21:33 UTC check); `docs/addons.md` unchanged since `52ab3c6c`;
@@ -62,8 +62,24 @@ claim partnership with or endorsement by the RustyFiles author.
   contract or dialog API changes; no mandatory adaptation. The picker hook
   behavior was re-confirmed in source (`crates/rf-dialog`, `dialog_reg.rs`,
   `picker.rs`).
-- Workspace version in `Cargo.toml`: `1.3.5-beta.2`; license MIT, Copyright (c)
-  2026 Özer Güzel (gelenmedya).
+- **Fresh audit for rustypad v0.1.1 (2026-12-28, upstream-guardian; full
+  details in ignored `.agent/reports/upstream-audit-0.1.1.md`):** upstream
+  `main` = **`fc23e84318373ce685a0fcde589f24454ef63ece`** (2026-12-27T22:10:11Z,
+  "rustyfiles 1.3.5-beta.3"). 15 commits since `b7be8850` with **zero net `.rs`
+  changes** (translations in 47 languages, macOS Cyberduck drop fix, version
+  bump, merge). Latest stable `v1.3.4` (2026-12-24T18:21:28Z); latest
+  prerelease `v1.3.5-beta.3` (id 500077607, published 2026-12-27T22:32:57Z);
+  workspace version `1.3.5-beta.3`; `rf-gpui` pin `99997d0a…` unchanged;
+  `rf-glass` source unchanged. `docs/addons.md` unchanged since `52ab3c6c`
+  (169 lines, SHA-256 `6A2FBFCAB3E8F999A7EA52772FCC31699C638206C9E37D0DD1B43874F5616517`);
+  `addons.json` byte-identical to baseline (91,383 bytes, SHA-256
+  `8B12196161B279E9A8B32EF2B3DF460C39366C87744B5CA5CAE0B193E944C660`, 25
+  entries, rustypad 24th index 23, last `dockplay`). **No add-on contract or
+  `look.json` change; no mandatory adaptation for 0.1.1.** The audit also
+  confirmed the add-on settings/editor limitations in §3.2 and the picker/env
+  facts in §3.1.
+- Workspace version in `Cargo.toml`: `1.3.5-beta.3` (was `1.3.5-beta.2`);
+  license MIT, Copyright (c) 2026 Özer Güzel (gelenmedya).
 - Primary upstream references at that commit:
   - Authoring contract: `docs/addons.md`
   - Catalog: `addons.json`
@@ -144,12 +160,18 @@ claim partnership with or endorsement by the RustyFiles author.
   quietly. Open passes no file path.
 - **Listing and next updates:** rustypad 0.1.0 is listed in upstream
   `addons.json` as a community add-on marked `experimental` (like every new
-  community add-on). For a later version the existing `rustypad` entry must be
-  updated in place (new `version`, release URL, SHA-256 and size — never append
-  a duplicate), and the PR must include a new VirusTotal scan link for the new
-  ZIP, with a PR title in the `docs/addons.md` style (e.g. "rustypad in the
-  add-on list is 0.2.0"). `scripts/prepare-addon-entry.ps1` currently appends a
-  new entry and needs a replace-existing-entry mode before the next update.
+  community add-on; PR #7018 merged 2026-12-27T21:05:44Z). For 0.1.1 the
+  existing `rustypad` entry must be updated in place (new `version`, release
+  URL, SHA-256 and size — never append a duplicate), and the PR must include a
+  new VirusTotal scan link for the new ZIP, with PR title
+  `rustypad in the add-on list is 0.1.1` (style per `docs/addons.md`).
+  `scripts/prepare-addon-entry.ps1` was rewritten to replace the single
+  existing entry in place (preserving unrelated entries/fields/formatting,
+  emitting `dist\addons-entry.json`, `dist\addons.json.new`,
+  `dist\addons.patch`, verifying `git apply` byte equality; offline mock test
+  93 PASS/0 FAIL across 7 scenarios on PS 5.1 and 7.7.1). It has **not** run
+  against a real 0.1.1 release yet because the release is not published; the
+  existing `dist\` entry/patch files are stale 0.1.0 artifacts.
 
 ## 3. Launch and file-open paths
 
@@ -160,15 +182,16 @@ claim partnership with or endorsement by the RustyFiles author.
   Solid material. Document paths can be passed as one positional argument or
   `--open <path>`; `--` ends flag parsing.
 - **File types rule in RustyFiles:** Settings → File types ("Programs by file
-  type") stores absolute program paths per extension and starts the chosen
-  program with the quoted file path as one argument (`openrules::file_argument`)
-  without `--theme`/`--lang`/`RUSTYFILES_LOOK`. rustypad accepts that path.
-  Because RustyFiles stores a versioned path
+  type") stores absolute program paths per extension (`OpenRule`, raw paths)
+  and starts the chosen program with the quoted file path as one argument
+  (`openrules::file_argument`) without `--theme`/`--lang`/`RUSTYFILES_LOOK`.
+  rustypad accepts that path. Because RustyFiles stores a versioned path
   (`...\rustypad\<version>\rustypad.exe`), an add-on update changes it; there is
   no stable "current launcher" contract for rules at the audited revision.
   RustyFiles had no generic add-on API to pass the currently selected file when
   an add-on is opened from the store; this is an upstream limitation, not a
-  catalog blocker per `docs/addons.md`.
+  catalog blocker per `docs/addons.md`. RustyFiles never changes Windows file
+  associations itself.
 - No context-menu integration is invented; rustypad does not modify registry
   associations, Windows "Open with", or RustyFiles settings.
 
@@ -216,43 +239,140 @@ Upstream facts verified in source:
   are **not merged**; they are about steering the standard Windows dialog's
   folder, not replacing it, and are not an add-on API.
 
-**Implemented in the uncommitted 0.2.0 working tree (2026-12-28):**
-`src/file_dialog.rs` now uses COM `IFileOpenDialog`/`IFileSaveDialog` on a
-dedicated STA thread with the rustypad owner HWND, localized title/filters,
-initial folder/name, overwrite prompt and single-file selection. The `windows`
-crate uses `Win32_UI_Shell_Common` (for `COMDLG_FILTERSPEC`); no new
-dependencies (`windows` stays 0.62.2, `Cargo.lock` unchanged). `app::run` now
-calls `file_dialog::use_default_picker_session` once before any threads start;
-it removes `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE` and
-`RUSTYFILES_MULTI_INSTANCE` from rustypad's own environment (adopting the
-RustyNotes approach so the hook-spawned picker reaches the normal RustyFiles
-session) and leaves `RUSTYFILES_LOOK` untouched. The picker appears when the
-user's RustyFiles integration is enabled; the modern Windows dialog otherwise.
-This integration is still **not a documented add-on API**.
+**Implemented in the 0.1.1 release candidate (committed locally on `main`:
+base commit `50229b4` + local 0.1.1 review/release commits, 2026-12-28):**
+`src/file_dialog.rs` uses COM
+`IFileOpenDialog`/`IFileSaveDialog` on a dedicated STA thread with the rustypad
+owner HWND, localized title/filters, initial folder/name, overwrite prompt and
+single-file selection. `pick_open_file`/`pick_save_file` return
+`Result<Option<PathBuf>, FileDialogError>`: Cancel is `Ok(None)`; COM
+initialization, thread start, `CoCreateInstance`, configuration, non-cancel
+`Show`, `GetResult` or `GetDisplayName` failures return `FileDialogError`, and
+the app shows a localized modal error (`FileDialogErrorTitle`/
+`FileDialogErrorMessage` EN/RU) instead of doing nothing; a `ComGuard`
+balances `CoUninitialize`; non-Windows returns `Ok(None)`. `Cargo.toml` adds
+`Win32_UI_Shell_Common`, `Win32_Storage_FileSystem`, `Win32_Security` and
+`Win32_Security_Authorization` and removes `Win32_UI_Controls_Dialogs`; no new
+dependencies (`windows` stays 0.62.2, third-party `Cargo.lock` pins unchanged).
+The picker appears when the user's RustyFiles integration is enabled; the
+modern Windows dialog otherwise. This integration is still **not a documented
+add-on API**.
 
-Live verification (2026-12-28, isolated `RUSTYPAD_CONFIG_DIR`, evidence
-screenshots in ignored `.agent/reports/live-dialog-*.png`): 8 scenarios passed
-— hook ON Open EN/RU + Save As EN opened the RustyFiles picker in the running
-RustyFiles session (new GPUI window in the RustyFiles PID); hook OFF via
-`RUSTYFILES_WINDOWS_DIALOG=1` (Open EN/RU, Save As EN), `RUSTYFILES_DIALOG_OFF=1`
-Open, and with `RUSTYFILES_CONFIG_DIR`/`RUSTYFILES_INSTANCE`/
-`RUSTYFILES_MULTI_INSTANCE` set, showed a standard modern Windows `#32770`
-dialog in rustypad or still reached the normal RustyFiles session. In every
-scenario the rustypad owner window was disabled while modal, Escape closed the
-dialog, the owner was re-enabled and the app stayed alive. Through the
-RustyFiles picker, Save As to `copy.txt` wrote `xhello` and retitled to
-`copy.txt - rustypad`; overwriting existing `note.txt` required the overwrite
-prompt and a second Enter. Screenshots confirm the picker File name box with
-`Untitled.txt`/All files and the localized Russian filter `Текстовые файлы
-(...)` and Russian Open title `Открыть`.
+**Environment decision (changed during 0.1.1 review):** an early draft adopted
+RustyNotes' clearing of inherited `RUSTYFILES_CONFIG_DIR`,
+`RUSTYFILES_INSTANCE` and `RUSTYFILES_MULTI_INSTANCE` at startup
+(`use_default_picker_session`). Source review showed that RustyFiles does
+**not** set those isolation variables for child add-ons on a normal launch;
+the clearing was a no-op in normal use and it **broke legitimate
+environment-isolated instances** by making the picker escape to the default
+profile. The clearing was removed. rustypad now **does not modify its
+environment**: the picker hook and `--pick` inherit it unchanged, so the picker
+stays in the launching instance/config group. `RUSTYFILES_LOOK` is read
+normally and untouched. Hook bypasses: `RUSTYFILES_WINDOWS_DIALOG=1` (truthy)
+and `RUSTYFILES_DIALOG_OFF=1` (any value) force the standard Windows dialog; the
+source-verified hook DLL also falls back to the real Windows dialog if the
+`--pick` helper fails or times out. In an isolated config with no running
+instance in that group, `--pick` starts a picker-only RustyFiles process using
+that isolated config (documented and verified live).
 
-Not yet tested live: RustyFiles not running (the picker-only `--pick` process),
-selecting an existing file through the RustyFiles picker (an automated click
-attempt did not select; remains manual), the real isolated `test-addon.bat`
-stand and the full lifecycle flow. An earlier note claiming `IFileDialog` was
-blocked on the development Windows 11 build / before creating a window was a
-test-harness artifact (the picker opens in a separate RustyFiles process); the
-dialogs open and work.
+Live verification (2026-12-28, isolated `RUSTYPAD_CONFIG_DIR`, evidence in
+ignored `.agent/reports/live-dialog-*` and `.agent/*.ps1`):
+- Hook ON, normal running RustyFiles: Open EN/RU and Save As EN open the
+  RustyFiles picker in the running session; owner window disabled while modal,
+  foreground is the picker, Escape closes it, owner re-enabled, app alive.
+- Hook OFF: `RUSTYFILES_WINDOWS_DIALOG=1` Open EN/RU + Save As EN and
+  `RUSTYFILES_DIALOG_OFF=1` Open show the standard modern Windows `#32770`
+  dialog in rustypad; modal/Escape/re-enable pass.
+- Save As through the picker: new `copy.txt` created with typed content, original
+  unchanged; overwrite of an existing file requires the confirm prompt (second
+  Enter) and then saves.
+- Open existing file through the picker: clicked the second file row + Select →
+  title changed to `second.txt - rustypad`, dialog closed, owner enabled.
+- Cancel + focus restoration: Save As picker Cancel keeps `Untitled`, owner
+  enabled/foreground; typing `a` without reactivation produced `*Untitled` and a
+  recovery snapshot with text `a`.
+- Unicode + spaces: folder `папка с пробелами и ёлкой`, files `первый файл.txt` /
+  `второй файл.txt`; Open picker in the Unicode folder, selected the second
+  row; typed `x`; Save As to `новый файл с пробелами.txt` created with `xtwo`,
+  original unchanged.
+- Recovery during an open dialog: typed text, opened Save As picker, snapshot
+  created while dialog open (matching text, version 1); Escape kept owner
+  focus; snapshot persisted; after kill + relaunch it was offered and Enter
+  restore preserved the text in a new-pid snapshot.
+- Isolated environment (`RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE`,
+  `RUSTYFILES_MULTI_INSTANCE` set): the picker opened as a **new picker-only
+  RustyFiles process** (not the owner's running session); config files were
+  created only in the isolated temp config; normal sessions untouched; selected
+  `second.txt` opened. This proves the environment is no longer cleared and also
+  exercises the picker-only/no-running-instance-in-group path.
+- Not live-simulated: RustyFiles hook available but its helper unavailable — the
+  source-verified DLL falls back to the real Windows dialog; simulating it live
+  would require altering the global hook/sidecar, so hook-off live variants
+  stand in. The dialog-error modal path is covered by unit tests/code
+  inspection, not by an injected COM failure. The standard Windows dialog's
+  Unicode/spaces path was not separately automated (picker Unicode/spaces and
+  CLI/save tests cover Unicode). The earlier note claiming `IFileDialog` was
+  blocked was a test-harness artifact.
+
+### 3.2 Add-on settings and text-editor integration (audit 2026-12-28, source `fc23e843`)
+
+The desired UX "RustyFiles → Add-ons → rustypad → Settings → Use rustypad as
+the default text editor" is **not implemented in 0.1.1**. Findings:
+
+- **No generic add-on settings/actions/editor registration exists in the public
+  add-on contract.** `AddonInfo` (`crates/rf-app/src/addons.rs:28-78`) has only
+  `id`, `name`, `version`, `license`, `source`, `files`, `extension`,
+  `experimental`, `by`, `author`, `icon`, `summary`, `description`, `usage`,
+  `locales`, `screenshots`, `uninstall` — no settings/actions/editor/hook
+  fields. Settings pages/buttons are hardcoded for five first-party add-ons
+  (`hyperdownload`, `hypertask`, `inalterm`, `hypersnip`, `hyperdrive`) in
+  `addons_page.rs` (`PAGES`/`has_settings`/`addon_settings`), `settings_nav.rs`,
+  `settings_spec.rs` and `settings_view.rs`. `has_settings("rustypad")` is
+  false. Community add-ons get generic row actions only (Install/Update/Open/
+  Check/Remove etc.). Quick Share's separate `integration/*.patch` (settings
+  page/context) requires upstream changes and is not upstream; inalterm PR #2969
+  (merged 2026-12-15) is a first-party hardcoded precedent.
+- **Existing editor configuration:** `Settings.text_editor_path`
+  (`crates/rf-settings/src/lib.rs:2275-2277`, default empty) in
+  `%APPDATA%\rustyfiles\settings.toml` (or `RUSTYFILES_CONFIG_DIR` / portable
+  data dir). UI: **Settings → System → Tools → Text editor (F4)** with choices
+  + Browse (`*.exe;*.cmd;*.bat`) + Automatic; empty means `notepad.exe`.
+  `EditFiles` (F4/toolbar/command palette) calls
+  `workspace::edit_in_text_editor(paths, text_editor_path)`: `notepad.exe`
+  starts one process per file (max 20); any other program gets **all selected
+  paths in one process**, cwd = first file's folder, **no**
+  `--theme`/`--lang`/`RUSTYFILES_LOOK`; spawn failure only logs `log::warn!`
+  (no UI, no fallback). Also used by "Edit settings file". File-types rules
+  (`OpenRule`, raw paths) are separate; RustyFiles never changes Windows
+  associations. rustypad accepts only one path and ignores extra positional
+  arguments, so multi-select F4 opens only the first file. The owner currently
+  has Zed configured; nothing may silently replace that setting.
+- **Manual workaround (partial, user action required):** in RustyFiles choose
+  Settings → System → Tools → Text editor (F4) → Browse and select
+  `%LOCALAPPDATA%\rustyfiles-addons\rustypad\current\rustypad.exe` for
+  installed RustyFiles copies. The `current` junction is created only for
+  installed copies, not portable/`RUSTYFILES_CONFIG_DIR` copies, and a
+  versioned path breaks after updates. Optional File-types rule for `.txt` also
+  stores a raw path. No theme/lang arguments are passed, but rustypad's
+  standalone look lookup (`..\..\look.json`) works in the standard add-on
+  layout. rustypad never changes `text_editor_path`.
+- **Required upstream enhancement (not implemented, no contact/PR):** a
+  hardcoded rustypad settings page/toggle modeled on inalterm PR #2969 or a
+  generic manifest capability (e.g. `roles: ["text-editor"]`), plus
+  add-on-aware `edit_in_text_editor` (stable resolution via
+  `addons::program("rustypad")`, per-file launch for single-document rustypad,
+  theme/lang/look values), cleanup on Remove, and optionally add-on tokens in
+  `open_rules`. Relevant upstream files/functions:
+  `addons_page.rs::{PAGES,has_settings,addon_settings,remove}`,
+  `settings_nav.rs::{Sub,SUBS,arg_of,NEW_SUBS}`,
+  `settings_spec.rs::{Page,Page::ALL,addresses}`,
+  `settings_view.rs::{SOURCES,text_editor_card,dev}`,
+  `rf-settings/src/lib.rs::Settings::text_editor_path`,
+  `workspace.rs::edit_in_text_editor`, `actions.rs::EditFiles`,
+  `rf-core/src/openrules.rs::OpenRule`, `rf-win/src/openrules.rs::open_in`,
+  `addons.rs::{program,steady_program,keeps_own_folder,point_current}`. Keep any
+  upstream proposal separate from rustypad releases; do not implement an
+  unofficial hack.
 
 ## 4. `look.json` contract implemented
 
@@ -347,15 +467,16 @@ Settings menu after a local override. rustypad never writes `look.json`.
 - Other processes: none started/modified by rustypad (native COM file dialogs
   run in-process on an STA thread; `rf-glass` attaches to its own window only;
   the optional RustyFiles picker is opened by RustyFiles' own per-user COM hook,
-  not by a rustypad process). At startup rustypad removes inherited
-  `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE` and
-  `RUSTYFILES_MULTI_INSTANCE` from its own process environment (leaving
-  `RUSTYFILES_LOOK`) so that picker reaches the normal RustyFiles session.
+  not by a rustypad process). rustypad **does not modify its environment**:
+  `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE`, `RUSTYFILES_MULTI_INSTANCE`
+  and `RUSTYFILES_LOOK` are inherited unchanged, so the picker stays in the
+  launching instance/config group (the earlier clearing attempt was removed;
+  see §3.1).
 - Uninstall argument: not needed and not implemented because rustypad changes
   nothing outside its own settings/recovery; `docs/addons.md` only asks for
   `uninstall` when something outside its own folder/settings is changed.
 
-### Save safety (maintainer request; implemented in the uncommitted 0.2.0 working tree, 2026-12-28)
+### Save safety (maintainer request; implemented in the 0.1.1 release candidate, 2026-12-28)
 
 - Historical 0.1.0 behavior: `write_text_file` wrote a sibling temp file
   (`create_new`, `write_all`, `sync_all`) and called
@@ -365,65 +486,107 @@ Settings menu after a local override. rustypad never writes `look.json`.
   checks used `symlink_metadata` (the link, not its target), while reading
   followed links.
 - Maintainer request (PR #7018): resolve the link first and use `ReplaceFileW`
-  for an existing file, with regression tests. Implemented in the uncommitted
-  working tree (not yet released): `resolve_target` canonicalizes the parent
-  folder (following intermediate links/junctions), then follows the leaf
-  symlink chain via `read_link`/`symlink_metadata` up to 64 hops (absolute and
-  relative targets; root-relative handled by `Path::join`), updating the
-  resolved target in place and never replacing/deleting the link. Existing
-  Windows targets are replaced with `ReplaceFileW(resolved, temp, null, 0,
-  null, null)` (temp closed first and created in the target folder; flags 0 —
-  no `REPLACEFILE_WRITE_THROUGH`, no `IGNORE_*`). New/absent targets and
-  non-Windows still use the sibling temp + rename. `Win32_Storage_FileSystem`
-  is now an explicit feature (also `Win32_UI_Shell_Common`, `Win32_Security`,
-  `Win32_Security_Authorization` for the dialog/DACL test; `windows` 0.62.2
-  unchanged, `Cargo.lock` unchanged, no new crates).
-- Preserved (verified locally by the Windows integration test): creation time,
-  DACL, alternate data streams, hidden attributes. Hard links are broken by
-  `ReplaceFileW` (other hard-link aliases keep old content; tested and
-  documented). EFS/encryption/compression/owner/SACL preservation is **not**
-  claimed or verified; EFS detection is still not implemented.
-- Policy and errors: `DiskFingerprint` gained `resolved_target`; a retargeted
-  link (even with identical content/length/mtime) is the new
-  `ConflictKind::Retargeted` with its own EN/RU dialog (Cancel + Reload from
-  Disk only; no overwrite; "did not write to the new target"). Checks run on
-  the resolved target while the logical path stays in the document path, title
-  and messages. Dangling leaf links are kept and saving through one
-  (`Absent`/`ConfirmedOverwrite`) creates the target if its folder exists;
-  `Match` with a missing target → `Conflict(DeletedExternally)`; missing target
-  folder → `ParentMissing`; link loops → `SaveError::SymlinkLoop`; read-only
-  target through a link → `SaveError::ReadOnly` with the logical path.
-  Resolution is repeated just before replacing; a mismatch → `Retargeted`.
-  `ReplaceFileW` errors: Win32 2 → `Conflict(DeletedExternally)` (not
-  `ParentMissing`), 5/32/33 → `PermissionDenied`, 1175 → `ReplaceRemoveFailed`,
-  1176 → `ReplaceMoveFailed`, 1177 → `ReplaceIncomplete`, other → `Io`;
-  1175/1176/1177 keep the temp (`keeps_temporary_file`) with honest EN/RU
-  messages (temp path shown without the `\\?\`/`\\?\UNC\` verbatim prefix via
-  `display_path`; wording "temporary file"/"во временном файле"), other
-  failures remove the temp. Best-effort note: a link swap between the final
-  re-check and `ReplaceFileW` is still a race (no handle-relative NT API);
-  `same_file_path` resolves links, compares existing paths by exact
+  for an existing file, with regression tests. Implemented in the 0.1.1
+  release candidate (committed locally on `main`: base commit `50229b4` plus
+  local 0.1.1 review/release commits; not yet released): `resolve_target`
+  canonicalizes the parent folder (following intermediate links/junctions),
+  then follows the leaf symlink chain via `read_link`/`symlink_metadata` up to
+  64 hops (absolute and relative targets; root-relative handled by
+  `Path::join`), updating the resolved target in place and never
+  replacing/deleting the link. `resolve_target` captures `logical_path` in the
+  same resolution pass, so `DiskFingerprint.resolved_target` and
+  `logical_target` both come from one resolution (at load one `resolve_target`
+  call; after save from the final `second` `ResolvedTarget`), with no
+  independent second parent resolution. Existing Windows targets are replaced
+  with `ReplaceFileW(resolved, temp, null, 0, null, null)` (temp closed first
+  and created in the target folder; flags 0 — no `REPLACEFILE_WRITE_THROUGH`,
+  no `IGNORE_*`). New/absent targets and non-Windows still use the sibling
+  temp + rename. `Win32_Storage_FileSystem` is an explicit feature (also
+  `Win32_UI_Shell_Common`, `Win32_Security`, `Win32_Security_Authorization`
+  for the dialog/DACL test; `windows` 0.62.2 unchanged, third-party
+  `Cargo.lock` pins unchanged, no new crates; root version 0.1.1).
+- Preserved: creation time, DACL, alternate data streams, hidden and system
+  attributes — asserted by the single local Windows preservation test
+  `windows_replace_preserves_hidden_ads_acl_and_creation_time`, which checks
+  hidden and system attributes in addition to DACL (SDDL via `icacls`/
+  `GetNamedSecurityInfoW`/`ConvertSecurityDescriptorToStringSecurityDescriptorW`),
+  ADS and creation time; there is no separate attribute test. Hard links are
+  broken by `ReplaceFileW` (other hard-link aliases keep old content; tested
+  and documented). EFS/encryption/compression/owner/SACL preservation is
+  **not** claimed or verified; EFS detection is still not implemented.
+- Policy and errors: `DiskFingerprint` gained `resolved_target` and
+  `logical_target`; a retargeted link (even with identical
+  content/length/mtime) is `ConflictKind::Retargeted` with its own EN/RU dialog
+  (Cancel + Reload from Disk only; no overwrite; "did not write to the new
+  target"). Review fix: a link retargeted to a **missing** target (or to a
+  directory, or a changed junction parent) is now also `Retargeted` instead of
+  `DeletedExternally`/`IsDirectory`, so "Save Again" cannot create a file at an
+  unexpected new target; `logical_target`/`is_retargeted` distinguish a deleted
+  file/link from a retargeted link (regression tests: retarget to
+  missing/directory, deleted symlink, junction retarget). Reading a link loop
+  now has localized `ReadFileError::SymlinkLoop` EN/RU. A Save As retarget race
+  for a **different chosen path** now shows the localized
+  `save_as_retargeted_message` error instead of offering Reload (which would
+  load a foreign link into the current document); a retarget of the document's
+  own path keeps Cancel + Reload. The EN/RU strings and pure
+  `is_retargeted`/retarget logic are unit/integration tested; the app branch
+  (`is_open_document_path`/`handle_save_error`) is code-inspected only, the
+  actual race was not injected live, and the Save As retarget race itself is
+  not automated. Checks run on the resolved target while the
+  logical path stays in the document path, title and messages. Dangling leaf
+  links are kept and saving through one (`Absent`/`ConfirmedOverwrite`) creates
+  the target if its folder exists; `Match` with a missing, not-retargeted
+  target → `Conflict(DeletedExternally)`; missing target folder →
+  `ParentMissing`; link loops → `SaveError::SymlinkLoop`; read-only target
+  through a link → `SaveError::ReadOnly` with the logical path. Resolution is
+  repeated just before replacing; a mismatch → `Retargeted`. `ReplaceFileW`
+  errors: Win32 2 → `Conflict(DeletedExternally)` (not `ParentMissing`),
+  5/32/33 → `PermissionDenied`, 1175 → `ReplaceRemoveFailed`, 1176 →
+  `ReplaceMoveFailed`, 1177 → `ReplaceIncomplete`, other → `Io`; 1175/1176/1177
+  keep the temp (`keeps_temporary_file`) with honest EN/RU messages (temp path
+  shown without the `\\?\`/`\\?\UNC\` verbatim prefix via `display_path`;
+  wording "temporary file"/"во временном файле"), other failures remove the
+  temp. `same_file_path` resolves links, compares existing paths by exact
   `fs::canonicalize` result (on-disk case and long name instead of 8.3 alias;
   distinct files in case-sensitive folders stay distinct), treats differing
   existence as different, and falls back to ASCII-case-insensitive comparison
   only when both paths are missing or cannot be canonicalized.
-- Tests: full `check.bat` (`RUSTYPAD_NO_PAUSE=1`) passed on 2026-12-28
+- Known limits (documented, not overclaimed): a link swap between the final
+  re-check and `ReplaceFileW`/rename cannot be closed without handle-relative
+  NT APIs; an external content change between the second hash check and
+  `ReplaceFileW` is best-effort; the absent-target rename can overwrite a file
+  that appeared concurrently; the temp file inherits the folder ACL, so a kept
+  1175–1177 temp can be broader than a restrictive target DACL.
+- Tests/checks: full `check.bat` (`RUSTYPAD_NO_PAUSE=1`) passed on 2026-12-28
   (fmt/check/clippy/tests/debug + release build/`cargo audit` 0.23.0 exit 0
-  with two allowed warnings): **128 tests** (77 unit + 29 `file_io` + 16
-  `recovery` + 6 `startup`); 8 file-symlink tests skipped on this non-admin
-  machine (Windows error 1314; explicit `SKIP`, and they fail instead of
-  skipping when `CI`/`GITHUB_ACTIONS` is set), including the new cross-folder
-  symlink test (link in one folder → target in another; no temp debris beside
-  the link; Save As over it). Symlink regression coverage still needs CI or a
-  symlink-capable (Developer Mode/elevated) machine. Junction, hard-link and
-  `ReplaceFileW` metadata tests ran and passed locally. Independent reviewer
-  verdict: APPROVE (no BLOCKER/HIGH/MEDIUM); LOW fixes applied; residual risk:
-  symlink tests could not execute locally. Details:
-  `docs/PROJECT_STATUS.md` "0.2.0 work in progress".
+  with two allowed warnings): `cargo test` reports **138 passed**; **127 tests
+  actually executed** = 81 unit + 24 `file_io` + 16 `recovery` + 6 `startup`.
+  **11 file-symlink test bodies skipped locally** on this non-admin machine
+  (Windows error 1314; explicit `SKIP`; they fail instead of skipping when
+  `CI`/`GITHUB_ACTIONS` is set): dangling symlink, deleted symlink, symlink
+  loop, retarget to directory, read-only target, retarget to missing, retarget
+  existing, cross-folder symlink, relative symlink, Save As over symlink,
+  symlink save; the 11 are not counted as verified. Junction retarget,
+  hard-link and the single `ReplaceFileW` preservation test
+  (`windows_replace_preserves_hidden_ads_acl_and_creation_time`) ran and passed
+  locally. Symlink regression coverage still needs CI or a symlink-capable
+  (Developer Mode/elevated) machine; they are not claimed as passed locally.
+  Independent review history: round 1 on base `50229b4` **APPROVE WITH FIXES**
+  (no BLOCKER/HIGH; MEDIUM retarget-to-missing-target bug, MEDIUM stale
+  0.1.0/0.2.0 version/docs, LOW/NIT items); round 2 on the full v0.1.1
+  candidate **APPROVE WITH FIXES** (no BLOCKER/HIGH; documentation/wording
+  findings plus optional LOW fingerprint hardening); all findings addressed and
+  final delta re-review confirmed before the local commit; residual risk: the
+  11 symlink tests could not execute locally. Details:
+  `docs/PROJECT_STATUS.md` "0.1.1 release candidate".
 
 ## 7. Packaging, CI and catalog
 
-- Official package name: `rustypad-0.1.0-x64.zip`; ZIP root contains
+- Official 0.1.0 package name: `rustypad-0.1.0-x64.zip`; current repository
+  version is 0.1.1, so `package.bat` produces `rustypad-0.1.1-x64.zip` (local
+  build 6,550,352 bytes, SHA-256
+  `fa8bc3601cbf98a7a1c5030e499370cdc68121d6a7f37f1fa58c7707a835ab78`,
+  `origin: local-build`; local-only, never catalog values). ZIP root contains
   `rustypad.exe`, `README.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md`.
 - Local `scripts/package.ps1` builds the same ZIP for testing and writes
   `package-manifest.json` with `origin: local-build`. Local hashes are never used
@@ -456,42 +619,42 @@ Settings menu after a local override. rustypad never writes `look.json`.
   CI metadata, downloaded ZIP size and SHA-256, `.sha256` file, ZIP shape
   (exactly the four expected root names, `rustypad.exe` MZ header) and 256×256
   icon; then writes `dist\addons-entry.json`, `dist\addons.patch` and
-  `dist\addons.json.new`. It currently **appends** the rustypad entry and
-  verifies existing entries are unchanged when parsed (and the generated patch
-  contains only added lines); for the next version it must be updated with a
-  replace-existing-entry mode so no duplicate `rustypad` entry is appended. The
-  script is Windows PowerShell 5.1 + `core.autocrlf=true` safe (uses
-  `git -c core.autocrlf=false`, relaxes EAP around native git calls and checks
-  `$LASTEXITCODE` explicitly; fix `0635357`) and generates single backslashes
-  in `description`/`usage` paths (`%APPDATA%\rustypad`,
-  `%LOCALAPPDATA%\rustypad`, `%APPDATA%\rustypad\settings.json` parsed values;
-  raw JSON normal `\\` escapes; fix `073a5c4`). Final plain invocation exit 0
-  against the public release produced deterministic artifacts (gitignored, not
-  committed): `dist\addons-entry.json` 2,699 B (SHA-256
+  `dist\addons.json.new`. **0.1.1 rewrite:** it fetches the latest upstream
+  `addons.json`, finds exactly one `rustypad` entry and **replaces it in
+  place** — updating only `version`, `files.x64.url`/`sha256`/`size`, and
+  release-based `icon` / version-tag `screenshots` URLs when they use the same
+  repository release layout — while preserving unrelated entries, key order,
+  formatting and other fields (`author`, `by`, `experimental`, `source`,
+  `summary`, `description`, `usage`, `locales`, extra fields). It validates
+  parsed semantics and byte identity outside the entry, validates that patch
+  lines stay inside the entry, and checks `git apply --check`/`git apply`
+  byte equality; it fails on a missing or duplicate entry or an unchanged
+  catalog. The optional `-UpstreamAddonsPath` parameter is for offline
+  patch-generation verification only; release provenance still requires the
+  public GitHub release. Offline test with temporary mock release values
+  against the audit `addons.json`: **93 PASS/0 FAIL across 7 scenarios** under
+  PS 5.1 and 7.7.1 (valid update, missing entry fails, duplicate fails, extra
+  fields/locale/arm64 preserved, already up to date fails, malformed JSON
+  fails, temp artifacts cleaned). The script is Windows PowerShell 5.1 +
+  `core.autocrlf=true` safe (`0635357`) and keeps single backslashes in
+  `description`/`usage` paths (`073a5c4`). It has **not** been run against a
+  real public 0.1.1 release (none exists yet). Historical 0.1.0 run: plain
+  invocation exit 0 against `v0.1.0`, producing `dist\addons-entry.json`
+  2,699 B (SHA-256
   `f13bddbcd1a7f473571539ddb33a8fff1da22211994b07f89765ae621a183e1f`),
   `dist\addons.patch` 3,165 B (SHA-256
   `ac9c4f8ae346d64496a8d245d79a4e0f60683547397e89df5bee605d5c9ac235`; 38 lines,
   hunk `@@ -789,6 +789,33 @@`, 27 added data lines, 0 removed) and
   `dist\addons.json.new` 90,073 B (SHA-256
   `b7f6379a9cfeb92a2e3920497214e9a5a99042f53590fcc8bd0df4a2c70f2b06`; 24
-  entries: 23 upstream unchanged + `rustypad` appended last). Against upstream
-  `addons.json` at `f93bce69` (23 entries, 87,291 B, SHA-256
-  `7f206557a68f923ef120d23504b9e3f471639640fa93ce953735426fb2d8c639`, last
-  `rusty-rdc`; unchanged at `c34d2e7c`) the patch appends rustypad as entry 24
-  after `rusty-rdc`; `git apply --check` + `git apply` in temp clones exit 0 and
-  the result is byte-identical to `dist\addons.json.new` at both commits, old
-  23 entries unchanged. That patch was submitted as PR #7018 and merged
-  2026-12-27T21:05:44Z; maintainer commit `471d0a4c` reformatted the entry
-  (whitespace/apostrophes only; parsed JSON identical). Verified upstream state
-  after merge: `b7be8850`, 25 entries, rustypad 24th, last `dockplay`. For the
-  next version: re-fetch current upstream `main`, update the existing entry
-  (version, release URL, SHA-256, size), include a new VirusTotal scan link in
-  the PR, use the `docs/addons.md` PR title style, and rerun catalog tests. The
-  files in `docs/addons-entry.template.json` and
-  `docs/upstream-addons.patch.template` remain only because `addon-check.ps1`
-  requires them; they are historical / illustrative placeholders, not
-  submittable, and the patch template no longer applies to current upstream
-  `main`.
+  entries: 23 upstream unchanged + `rustypad` appended last). That patch was
+  merged as PR #7018 (2026-12-27T21:05:44Z; maintainer commit `471d0a4c`
+  reformatted the entry; whitespace/apostrophes only). Those 0.1.0 `dist\`
+  artifacts are stale for 0.1.1 and must not be used. The files in
+  `docs/addons-entry.template.json` and `docs/upstream-addons.patch.template`
+  remain only because `addon-check.ps1` requires them; they are historical /
+  illustrative placeholders, not submittable, and the patch template no longer
+  applies to current upstream `main`.
 - Upstream `cargo test -p rf-app --lib addons_page --locked` was run with the
   FINAL regenerated artifacts before the merge in temp shallow clones at
   `f93bce69c831abe3babf22aa9fc613f9701aeb69` and
@@ -563,13 +726,47 @@ the old source snapshot (single record). A real version-to-version update
 through a second public release was **not** tested (only the earlier local
 same-bytes 0.1.0→0.1.1 manifest simulation).
 
+**0.1.1 candidate isolated stand (2026-12-28; separate `dist\test-addon` copy
+and configs, custom automation in ignored `.agent/`; local fixture, not a
+public 0.1.1 release):**
+
+- Public `v0.1.0` install via the public HTTPS entry (0.1.0, SHA-256
+  `d1d6b8…`, size 6,528,740): `installed.json` 0.1.0, exe under isolated
+  `addons\rustypad\0.1.0`; Open typed unsaved text with recovery snapshot;
+  appearance settings planted before update.
+- Local update simulation 0.1.0 → 0.1.1 via a local manifest pointing at
+  `dist\rustypad-0.1.1-x64.zip` (local build, not the public release):
+  `installed.json` 0.1.1, old 0.1.0 folder removed, `settings.json` bytes and
+  recovery snapshot preserved, new 0.1.1 exe present.
+- Open 0.1.1: new exe launched, recovery dialog offered the old snapshot;
+  Enter restore wrote a new-pid snapshot with the same text, title `*Untitled`;
+  `look.json` present/valid in isolated add-ons folder.
+- Remove via RustyFiles while 0.1.1 ran with unsaved text: process ended,
+  add-on folder removed, `settings.json` and recovery snapshot preserved.
+- Standalone extracted 0.1.1 after Remove: recovery offered/restored; opened
+  Unicode+space file `заметка с пробелами.txt`, typed `!`, Ctrl+S saved
+  (`!start`), title clean; standalone save/open works.
+- Appearance sync after update: extracted 0.1.1 in standard add-on layout
+  (`addons\rustypad\0.1.1\rustypad.exe` + `addons\look.json`), fresh config,
+  launched without `RUSTYFILES_LOOK`; dark look sampled `27,27,27`, then edited
+  `look.json` to light -> `255,255,255` after ~1.3 s (live follow works).
+- Default-editor integration is not implemented (upstream limitation), so no
+  integration test exists; the `text_editor_path` manual workaround behavior is
+  documented in §3.2 (upstream spawn failure only logs a warning).
+- The full owner-guided `test-addon-lifecycle.bat` was **not** run end to end;
+  the automated stand covered the equivalent 0.1.0 install/open/local
+  update/remove/recovery/standalone steps. A real **public** 0.1.0 → 0.1.1
+  update is not verified and remains owner/manual after release. The local
+  update must not be described as a verified public release update.
+
 Additional local scripts (do not replace public HTTPS verification):
 
 - `test-addon-lifecycle.bat` (`scripts/test-addon-lifecycle.ps1`): owner-guided
   semi-automated verifier strictly under `dist\test-addon` (isolated configs,
   single local manifest `dist\test-addon\addons.json`, local package zip plus a
-  byte-identical `rustypad-0.1.1-x64.zip` copy for a local Update simulation;
-  stops only processes under `dist\test-addon`; writes
+  byte-identical copy named for the next patch version — derived from
+  `Cargo.toml`, currently `rustypad-0.1.2-x64.zip` for a 0.1.1 → 0.1.2 local
+  Update simulation; stops only processes under `dist\test-addon`; writes
   `dist\test-addon\lifecycle-report.json` with `origin: local-simulation`).
   Full interactive flow needs owner clicks (press Not Now/Escape on the kept
   standalone snapshot dialog during the update phase).

@@ -3,9 +3,13 @@
 rustypad grows in small, stable steps. Each milestone ships only after the
 previous one is tested and stable. No dates are promised. The 0.1.0 add-on was
 accepted into the RustyFiles add-on catalog on 2026-12-27 (listed as
-`experimental`); 0.2.0 work has started in the uncommitted working tree
-(unreleased, version still 0.1.0): the file dialogs and save-safety fixes are
-implemented and locally tested, while the features below are still planned.
+`experimental`). The current repository version is **0.1.1 — Fixes and
+integration**, a release candidate committed locally on `main` (base commit
+`50229b4` plus local 0.1.1 review/release commits; local `main` ahead of
+`origin/main` = `31ceda6` by the post-0.1.0 local commits; nothing pushed,
+tagged, published or catalogued): it fixes the maintainer's save-safety
+request and the dialog gap. The planned 0.2.0 "Everyday comfort" feature work
+is still future and not implemented.
 
 ## 0.1.0 — Foundation + Add-on Ready (released; listed as experimental)
 
@@ -48,56 +52,82 @@ Add-on Ready (this stage):
   maintainer `gelenmedya` on 2026-12-27T21:05:44Z (merge commit `c4f5c954`);
   rustypad 0.1.0 is in upstream `addons.json` as a community add-on marked
   `experimental` (24th of 25 entries at verified `main` `b7be8850`, last
-  `dockplay`). Maintainer commit `471d0a4c` reformatted only whitespace and
-  apostrophes. Remaining manual/unverified checks: DPI 125/150%,
-  Cyrillic/IME, full interactive lifecycle script, full appearance-control
-  click-through and a real version-to-version update through a second public
-  release (planned for 0.2.0).
+  `dockplay`; unchanged 2026-12-28 audit at `fc23e843`). Maintainer commit
+  `471d0a4c` reformatted only whitespace and apostrophes. Remaining
+  manual/unverified checks: DPI 125/150%, Cyrillic/IME, full interactive
+  lifecycle script, full appearance-control click-through and a real
+  version-to-version update through a second public release.
 
-## 0.2.0 — Dialog and save safety first, then Everyday comfort (in progress, unreleased)
+## 0.1.1 — Fixes and integration (release candidate committed locally, 2026-12-28; not published yet)
 
-First, post-acceptance fixes (recorded from maintainer review and research):
-
-- **RustyFiles-style file dialogs — implemented in the uncommitted working tree
-  (2026-12-28; unreleased).** `src/file_dialog.rs` now uses COM
-  `IFileOpenDialog`/`IFileSaveDialog` (STA thread, owner HWND, localized
-  title/filter, initial folder/name, overwrite prompt), so RustyFiles' own
-  Open/Save picker appears when its per-user integration hook is enabled and
-  the modern Windows dialog otherwise. At startup
-  `file_dialog::use_default_picker_session` clears inherited
-  `RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE` and
-  `RUSTYFILES_MULTI_INSTANCE` (leaving `RUSTYFILES_LOOK`), like RustyNotes.
-  Live checks on 2026-12-28 covered hook ON/OFF (Open EN/RU, Save As EN,
-  `RUSTYFILES_WINDOWS_DIALOG=1`, `RUSTYFILES_DIALOG_OFF=1`), isolated-env
-  picker routing, owner modality and Escape, Russian labels, Save As and
-  overwrite through the picker. Still manual/untested: RustyFiles not running
-  (the `--pick` path), selecting an existing file in the picker via automated
-  click, the real isolated test stand and full lifecycle. It is still not a
-  documented add-on API. See `docs/INTEGRATION.md` §3.1.
-- **Save safety requested by the maintainer — implemented in the uncommitted
-  working tree (2026-12-28; unreleased).** Saving resolves symbolic links and
-  junctions and updates the target in place instead of replacing the link;
-  existing Windows files are replaced with `ReplaceFileW` (creation time,
-  DACL, alternate data streams and hidden attributes preserved locally) while
+- **RustyFiles-style COM file dialogs — implemented.** `src/file_dialog.rs`
+  uses COM `IFileOpenDialog`/`IFileSaveDialog` (STA thread, owner HWND,
+  localized title/filter, initial folder/name, overwrite prompt), so
+  RustyFiles' own Open/Save picker appears when its per-user integration hook
+  is enabled (not a documented add-on API) and the modern Windows dialog
+  otherwise. Dialog failures show a localized error; Cancel remains normal.
+  rustypad does not modify its environment (`RUSTYFILES_CONFIG_DIR`,
+  `RUSTYFILES_INSTANCE`, `RUSTYFILES_MULTI_INSTANCE`, `RUSTYFILES_LOOK` stay
+  untouched), so the picker stays in the launching instance/config group.
+  Live checks on 2026-12-28 covered hook ON/OFF, Open EN/RU, Save As
+  new/overwrite, selecting an existing file by row, Cancel/focus, Unicode +
+  spaces, recovery while a dialog is open, and isolated-env picker-only
+  process. Not live-simulated: RustyFiles hook available but its helper
+  unavailable (source-verified DLL fallback to the standard Windows dialog).
+- **Save safety requested by the maintainer — implemented.** Saving resolves
+  symbolic links and junctions and updates the target in place instead of
+  replacing the link; existing Windows files are replaced with `ReplaceFileW`
+  (creation time, DACL, alternate data streams, hidden and system attributes
+  asserted by the single local Windows preservation test
+  `windows_replace_preserves_hidden_ads_acl_and_creation_time`) while
   new/absent targets still use a sibling temp file and rename. A retargeted
-  link is reported as a conflict (`Cancel` / `Reload from Disk` only);
-  dangling links, read-only targets behind links, missing folders and link
-  loops have explicit handling. Hard links are broken by `ReplaceFileW`;
-  EFS/encryption/compression/owner/SACL preservation is not claimed; link
-  resolution is best-effort against races. Regression tests cover these cases
-  (including a cross-folder symlink test with no temp debris left in the link
-  folder), but 8 file-symlink tests skipped on the non-admin development
-  machine (Windows error 1314) and must run on CI or a symlink-capable machine.
-- **Catalog update flow — not started.** Build the new ZIP by tag-triggered
-  GitHub Actions release, update the existing `rustypad` entry in
-  `addons.json` (new version, URL, SHA-256, size; replace, do not append a
-  duplicate), include a new VirusTotal scan link in the PR, use the
-  `docs/addons.md` PR title style (e.g. "rustypad in the add-on list is
-  0.2.0"), rerun upstream catalog tests. `scripts/prepare-addon-entry.ps1`
-  currently appends and needs a replace-entry mode. The version is still
-  0.1.0.
+  link (including retarget to a missing target, a directory or a changed
+  junction parent) is reported as a conflict (`Cancel` / `Reload from Disk`
+  only); a Save As retarget race for a different chosen path shows an error
+  (`save_as_retargeted_message` strings and pure retarget logic are tested; the
+  app branch is code-inspected only, the race was not injected live and is not
+  automated); reading a link loop is localized. `resolve_target` captures
+  `logical_path` in the same pass, so `DiskFingerprint.resolved_target` and
+  `logical_target` come from one resolution (no independent second parent
+  resolution). Hard links are broken by `ReplaceFileW`;
+  EFS/encryption/compression/owner/SACL preservation is not claimed;
+  link-swap/external-change/absent-target races and the kept temp's inherited
+  ACL are documented limits. Local suite on 2026-12-28: full `check.bat`
+  passed; `cargo test` reports **138 passed** with **127 tests actually
+  executed** = 81 unit + 24 `file_io` + 16 `recovery` + 6 `startup`; **11
+  file-symlink test bodies skipped** on the non-admin development machine
+  (Windows error 1314) and are not counted as verified; they must run on CI or
+  a symlink-capable machine. Junction retarget, hard-link and the single
+  `ReplaceFileW` metadata test ran and passed. Independent review: round 1
+  **APPROVE WITH FIXES** on base `50229b4`, round 2 **APPROVE WITH FIXES** on
+  the full candidate (no BLOCKER/HIGH; documentation/wording findings plus
+  optional LOW fingerprint hardening); all findings addressed and final delta
+  re-review confirmed before the local commit.
+- **Catalog update tooling — ready, not yet run against a real release.**
+  `scripts/prepare-addon-entry.ps1` was rewritten to replace the single
+  existing `rustypad` entry in `addons.json` in place (version, URL, SHA-256,
+  size; preserve everything else) and produce the minimal patch; offline mock
+  tests passed 93/0 across 7 scenarios on PS 5.1 and 7.7.1. After the owner
+  publishes `v0.1.1`: run the script against the real release, upload the ZIP
+  to VirusTotal and include the new link, PR title
+  `rustypad in the add-on list is 0.1.1`, rerun upstream catalog tests, and
+  verify a real public 0.1.0 → 0.1.1 update.
+- **Not implemented — RustyFiles default-editor integration.** The catalog
+  contract has no generic add-on settings page or editor registration
+  (`has_settings("rustypad")` is false); the existing
+  Settings → System → Tools → Text editor (F4) path is a manual workaround with
+  limitations (installed copies only via the `current` junction; requires the
+  user's action; multi-select opens only the first file). A desired
+  "Use rustypad as the default text editor" toggle needs upstream RustyFiles
+  changes and is not part of 0.1.1. See `docs/INTEGRATION.md`.
+- **Pending for 0.1.1:** owner push of `main`; CI run on the pushed commit
+  (symlink tests should execute there; not yet observed); tag `v0.1.1`; GitHub
+  Actions release; public update verification; catalog PR with VirusTotal link;
+  owner manual checks. The local package
+  `dist\rustypad-0.1.1-x64.zip` (6,550,352 bytes, SHA-256
+  `fa8bc360...835ab78`) is a local build, not catalog provenance.
 
-Then the planned "Everyday comfort" features (still planned, not implemented):
+## 0.2.0 — Everyday comfort (planned only; not implemented)
 
 - Tabs for several documents in one window (with per-tab modified state).
 - Find and replace (case sensitivity and whole-word options).
@@ -108,7 +138,10 @@ Then the planned "Everyday comfort" features (still planned, not implemented):
 - Drag and drop files onto the window.
 - Larger file handling (streaming/chunked view or safely raised limit with tests).
 
-## 0.3.0 — More encodings and recovery
+None of these are implemented in 0.1.1. The optional catalog `locales` map is
+also not used yet.
+
+## 0.3.0 — More encodings and recovery (planned)
 
 - Explicit support for UTF-16 LE/BE and common legacy encodings with clear
   "save as UTF-8 / keep original encoding" choice; never silent conversion.
@@ -123,6 +156,9 @@ Then the planned "Everyday comfort" features (still planned, not implemented):
 - ARM64 Windows build only if cross-compilation, rf-glass/GPUI build and real
   hardware testing are confirmed; no unverified ARM64 catalog package.
 - macOS and Linux ports with their native menus, dialogs, materials/fallbacks.
+- Default-editor integration only if RustyFiles adds an upstream add-on
+  settings/editor capability (see `docs/INTEGRATION.md`; proposal separate from
+  rustypad releases).
 
 ## Out of scope
 

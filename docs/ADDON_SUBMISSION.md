@@ -1,60 +1,244 @@
 # Submitting rustypad to the RustyFiles add-on list (historical record)
 
-> **Historical — merged and listed.** PR
+> **Historical — merged and listed (0.1.0).** PR
 > [#7018](https://github.com/gelenmedya/rustyfiles/pull/7018) was merged by
 > maintainer `gelenmedya` on 2026-12-27T21:05:44Z (merge commit
 > `c4f5c9542496a844658bcefc757f35142ab2d3de`; head `f7e915ac`; only
 > `addons.json`, +27/-0). `rustypad` 0.1.0 is listed in upstream `addons.json`
 > as a community add-on marked **experimental** (24th of 25 entries at verified
-> `main` `b7be8850`, last `dockplay`). Maintainer commit `471d0a4c` reformatted
-> only whitespace (6→2 spaces) and wrote `'` instead of `\u0027`; parsed JSON of
-> the entry equals the generated entry. This page and the PR body below are the
-> historical 0.1.0 record; they are not a pending submission. Next-version
-> requirements are summarized under "Next version (0.2.0) — maintainer
-> requirements" below.
+> `main` `b7be8850` and byte-identical `addons.json` at the 2026-12-28 audit
+> `fc23e843`, last `dockplay`). Maintainer commit `471d0a4c` reformatted only
+> whitespace (6→2 spaces) and wrote `'` instead of `\u0027`; parsed JSON of the
+> entry equals the generated entry. The material from "PR title (historical)"
+> onward is the historical 0.1.0 record, not a pending submission. For the
+> **0.1.1 — Fixes and integration** update see "0.1.1 catalog update (pending)"
+> above the historical PR body.
 
-This is the **historical** submission material for a pull request to
-[`gelenmedya/rustyfiles`](https://github.com/gelenmedya/rustyfiles). All links
-and values below were verified against the public release and upstream `main`:
-fresh upstream audit at `fc08c41` (2026-12-27), catalog patch/tests at
-`f93bce69` and `c34d2e7c`, PR merged 2026-12-27T21:05:44Z, post-merge check at
-`b7be8850`.
+This page contains the historical **0.1.0** submission material for a pull
+request to [`gelenmedya/rustyfiles`](https://github.com/gelenmedya/rustyfiles)
+and the **0.1.1** update draft. The 0.1.0 links/values below were verified
+against the public release and upstream `main`: fresh upstream audit at
+`fc08c41` (2026-12-27), catalog patch/tests at `f93bce69` and `c34d2e7c`, PR
+merged 2026-12-27T21:05:44Z, post-merge check at `b7be8850`.
 
-## Next version (0.2.0) — maintainer requirements (in progress; release and catalog update not done yet)
+## 0.1.1 catalog update (pending; release candidate committed locally, not published)
 
-- Change the existing `rustypad` entry in `addons.json` in place: new `version`,
-  release URL, SHA-256 and size (do **not** append a duplicate entry).
-  `scripts/prepare-addon-entry.ps1` currently appends and needs a
-  replace-existing-entry mode before the next catalog update.
-- Put a **new VirusTotal scan link** for the new ZIP in the PR. The maintainer
-  confirmed the 0.1.0 scan showed no detections and the entry SHA-256 matched
-  the release; `docs/addons.md` (unchanged since `52ab3c6c`) requires source
-  review + CI ZIP SHA-256 + VirusTotal scan before a new entry/update.
-- Use a PR title in the `docs/addons.md` style example (line ~166):
-  "rustypad in the add-on list is 0.2.0".
-- Build the new ZIP only through the tag-triggered GitHub Actions
-  `release.yml` (never upload by hand); rerun upstream
-  `cargo test -p rf-app --lib addons_page --locked` in a separate clone with
-  the updated entry; change only `addons.json` in the PR.
-- Maintainer feedback also requests save safety in the next release: resolve
-  symbolic links and preserve hand-set permissions (`ReplaceFileW` for existing
-  files), with regression tests; plus the RustyFiles-style Open/Save picker is
-  a known 0.1.0 gap. **Status 2026-12-28:** both are implemented in the
-  uncommitted 0.2.0 working tree (base HEAD `d674dd6`): COM
-  `IFileOpenDialog`/`IFileSaveDialog` dialogs (RustyFiles picker when its
-  per-user hook is enabled; 8 live scenarios passed) and symlink/junction-aware
-  saving with `ReplaceFileW` (creation time/DACL/ADS/hidden verified locally;
-  hard links broken; retarget conflict; error mapping; temp path shown without
-  the `\\?\` prefix). Local verification: full `check.bat` passed on 2026-12-28
-  with 128 tests (77 unit + 29 `file_io` + 16 `recovery` + 6 `startup`,
-  including a cross-folder symlink test); **8 file-symlink tests skipped** on
-  this non-admin machine (Windows error 1314) and still to run on a
-  symlink-capable machine/CI; independent reviewer APPROVE (no
-  BLOCKER/HIGH/MEDIUM). Not yet released; the version is still `0.1.0`;
-  release, catalog PR and VirusTotal link are still pending. Details in
-  `docs/PROJECT_STATUS.md` "0.2.0 work in progress".
+Status 2026-12-28: **0.1.1 — Fixes and integration** is a release candidate
+committed locally on `main` (version 0.1.1 in `Cargo.toml`, `Cargo.lock` root
+and `assets/windows/rustypad.rc`; base commit `50229b4` plus local 0.1.1
+review/release commits; local `main` ahead of `origin/main` (`31ceda6`) by the
+post-0.1.0 local commits; nothing pushed, tagged, released or catalogued).
+Independent review history: round 1 on base `50229b4` **APPROVE WITH FIXES**
+(no BLOCKER/HIGH; MEDIUM retarget-to-missing-target bug, MEDIUM stale
+0.1.0/0.2.0 version/docs, LOW/NIT items); round 2 on the full candidate
+**APPROVE WITH FIXES** (no BLOCKER/HIGH; documentation/wording findings plus
+optional LOW fingerprint hardening); all findings addressed and final delta
+re-review confirmed before the local commit; no broader approval is claimed.
+The RustyFiles catalog still lists 0.1.0.
 
-## PR title (historical, merged as PR #7018)
+Maintainer requirements carried over from PR #7018 (complete discussion: 3
+comments, 0 reviews, no follow-up after merge):
+- Change the existing `rustypad` entry in `addons.json` **in place**: new
+  `version`, release URL, SHA-256 and size (do **not** append a duplicate).
+  Preserve other fields (`author`, `by`, `experimental`, `source`, `summary`,
+  `description`, `usage`, `locales`) and unrelated entries/formatting.
+- Include a **new VirusTotal scan link** for the new ZIP in the PR; the owner
+  uploads the published ZIP to VirusTotal and supplies the link (the script
+  does not create one). `docs/addons.md` (unchanged since `52ab3c6c`; 169
+  lines, SHA-256 `6A2FBFCAB3E8F999A7EA52772FCC31699C638206C9E37D0DD1B43874F5616517`)
+  requires source review + CI ZIP SHA-256 + VirusTotal scan before an update.
+- PR title in the `docs/addons.md` style: **`rustypad in the add-on list is 0.1.1`**.
+  Change only `addons.json` in the PR.
+- Save safety requested for the next release is implemented: symlink/junction
+  resolution with target update, `ReplaceFileW` for existing Windows files
+  preserving creation time, DACL, ADS, hidden and system attributes (single
+  preservation test `windows_replace_preserves_hidden_ads_acl_and_creation_time`),
+  retarget conflict including retarget to a missing target/directory (unit and
+  integration tests cover the pure retarget logic; 11 file-symlink test bodies
+  are skipped locally and run in CI), localized link-loop errors, and the Save
+  As retarget race error `save_as_retargeted_message` (EN/RU strings and pure
+  retarget logic tested; the app branch is code-inspected only and the race is
+  not automated).
+- RustyFiles-style COM Open/Save picker (optional per-user hook, not a
+  documented add-on API) with standard modern Windows dialog fallback and
+  localized dialog-failure error is implemented in 0.1.1. No
+  Settings/default-editor integration is claimed: RustyFiles has no generic
+  add-on settings/editor contract (`has_settings("rustypad") == false`); the
+  existing Settings → System → Tools → Text editor (F4) path is a manual
+  workaround only (installed copies via `current` junction; multi-select opens
+  only the first file).
+- No registry, network/telemetry, autostart or association changes; `look.json`
+  live following is preserved; `uninstall` remains unnecessary.
+
+**Script workflow (rewritten for 0.1.1; real run pending the real release):**
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\prepare-addon-entry.ps1
+```
+
+The script fetches the latest upstream `addons.json`, requires exactly one
+`rustypad` entry, replaces it in place (updating `version`, `files.x64`
+`url`/`sha256`/`size`, and small release-based `icon`/`screenshots` tag URLs
+when they match the repository's release layout), keeps unrelated
+entries/formatting/key order/extra fields, checks parsed semantics and byte
+identity outside the entry, writes `dist\addons-entry.json` (exact updated
+entry), `dist\addons.json.new` and `dist\addons.patch`, validates that patch
+lines stay inside the entry and that `git apply --check`/`git apply` produce
+byte-identical output, and fails on missing/duplicate entry or unchanged
+catalog. All public release provenance checks remain (author/uploader
+`github-actions[bot]`, asset URLs, `release-metadata.json`
+`origin: github-actions`, downloaded ZIP size/SHA-256, `.sha256`, exact four
+ZIP root names + MZ header, 256×256 icon). `-UpstreamAddonsPath` exists only
+for offline patch-generation verification; real provenance still requires the
+public release.
+
+**Offline test of the rewrite (mock values against the audit `addons.json`):**
+**93 PASS / 0 FAIL across 7 scenarios** under Windows PowerShell 5.1 and
+PowerShell 7.7.1 — valid in-place update with count/index/other entries/byte
+identity/patch apply; missing entry fails; duplicate fails; extra
+fields/locale/arm64 preserved; already up to date fails; malformed JSON fails;
+temp artifacts cleaned; no fake data left in `dist`. The real network run
+against an actual `v0.1.1` release has **not** been done; the existing
+`dist\addons-entry.json`, `dist\addons.patch`, `dist\addons.json.new` are the
+stale 0.1.0 artifacts and must not be used. Local package values
+(`dist\rustypad-0.1.1-x64.zip`, 6,550,352 bytes, SHA-256
+`fa8bc3601cbf98a7a1c5030e499370cdc68121d6a7f37f1fa58c7707a835ab78`) are
+**local-only** and never go into the catalog.
+
+**Local verification status for the PR's "Tried" section (2026-12-28):** full
+`check.bat` passed; `cargo test` reports **138 passed**; **127 tests actually
+executed** = 81 unit + 24 `file_io` + 16 `recovery` + 6 `startup`; **11
+file-symlink test bodies skipped locally** on this non-admin machine (Windows
+error 1314; explicit `SKIP`; the helper panics and fails the test instead of
+skipping under `CI`/`GITHUB_ACTIONS`; the public CI run on the pushed commit is
+expected to execute them — do not claim they passed locally); junction
+retarget, hard-link and the single `ReplaceFileW` preservation test
+(`windows_replace_preserves_hidden_ads_acl_and_creation_time`, hidden + system
+plus DACL/ADS/creation time) passed; `test-recovery-e2e.bat`
+8/8; live dialog matrix (hook ON/OFF, EN/RU, Save As new/overwrite, open
+existing file by row, Cancel/focus, Unicode+spaces, recovery during dialog,
+isolated-env picker-only process); isolated stand verified public 0.1.0
+install, **local simulation** update to the local 0.1.1 ZIP (settings/recovery
+preserved), Remove with unsaved text, standalone restore/save and look follow
+after update; a **real public** 0.1.0 → 0.1.1 update is still untested.
+Independent review: round 1 on base `50229b4` **APPROVE WITH FIXES** (no
+BLOCKER/HIGH; MEDIUM retarget-to-missing-target bug, MEDIUM stale 0.1.0/0.2.0
+version/docs, LOW/NIT items); round 2 on the full candidate **APPROVE WITH
+FIXES** (no BLOCKER/HIGH; documentation/wording findings plus optional LOW
+fingerprint hardening); all findings addressed and final delta re-review
+confirmed before the local commit; no broader approval is claimed. Upstream
+audit 2026-12-28 (`main` `fc23e843`, "rustyfiles 1.3.5-beta.3", 15 commits
+since `b7be8850`, zero net `.rs` changes, `docs/addons.md`/`addons.json`
+unchanged, no mandatory adaptation).
+
+**PR description draft (English; replace `<placeholder>` values only after
+release):**
+
+```markdown
+## rustypad 0.1.1 — Fixes and integration
+
+Updates the existing `rustypad` entry in the add-on list from 0.1.0 to 0.1.1
+(version, release URL, SHA-256, size; only that entry changes).
+
+- Source: https://github.com/thebefast6239/rustypad
+- License: MIT
+- Version: 0.1.1
+- CI run (commit on main): <CI_RUN_URL>
+- Release run that built and published the package: <RELEASE_RUN_URL>
+- Release: https://github.com/thebefast6239/rustypad/releases/tag/v0.1.1
+- ZIP: https://github.com/thebefast6239/rustypad/releases/download/v0.1.1/rustypad-0.1.1-x64.zip
+- SHA-256 / size: <from release-metadata.json>
+- VirusTotal scan of the published ZIP: <VIRUSTOTAL_SCAN_URL>
+- `addons.json` change: replace the existing `rustypad` entry in place
+  (version, `files.x64.url`, `sha256`, `size`); all other entries and fields
+  unchanged.
+
+### What changed since 0.1.0
+
+- **Save safety (maintainer request):** saving resolves symbolic links and
+  directory junctions and updates the target in place (the link is never
+  replaced). Existing Windows files are replaced with `ReplaceFileW`, preserving
+  creation time, DACL, alternate data streams, hidden and system attributes
+  (single Windows preservation test
+  `windows_replace_preserves_hidden_ads_acl_and_creation_time`). New/absent
+  targets still use sibling temp + rename. A retargeted link — including to a
+  missing target or a directory — is reported as a conflict (Cancel / Reload
+  from Disk only); reading a link loop and a Save As retarget race show
+  localized errors (the Save As retarget race strings and pure retarget logic
+  are tested; that race itself is not automated). Hard links are broken by
+  `ReplaceFileW`; EFS/encryption/compression/owner/SACL preservation is not
+  claimed; link-swap/external-change/absent-target races and kept-temp ACL
+  inheritance are documented limits.
+- **COM file dialogs and optional RustyFiles picker:** Open/Save As use COM
+  `IFileOpenDialog`/`IFileSaveDialog` (STA thread, owner window, localized
+  title/filters, initial folder/name, overwrite prompt). RustyFiles' per-user
+  picker hook intercepts them when enabled (not a documented add-on API); the
+  modern standard Windows dialog appears otherwise. Dialog failures show a
+  localized error; Cancel stays normal. rustypad does not modify its
+  environment (`RUSTYFILES_CONFIG_DIR`, `RUSTYFILES_INSTANCE`,
+  `RUSTYFILES_MULTI_INSTANCE`, `RUSTYFILES_LOOK` untouched).
+- No registry/association/autostart/network/telemetry changes; `look.json`
+  live following unchanged; `uninstall` still not needed; binaries remain
+  unsigned.
+- Not implemented: RustyFiles Settings page / "Use rustypad as the default text
+  editor" toggle (the add-on contract has no generic settings/editor
+  registration; existing `text_editor_path` manual workaround has limitations);
+  tabs/find-replace/line numbers and other 0.2.0 features are not in 0.1.1.
+
+### Tried
+
+- 2026-12-28 local Windows 11 Pro x64 (NT 10.0.26300) checks: full `check.bat`
+  passed; `cargo test` reports 138 passed, of which 127 tests actually executed
+  = 81 unit + 24 `file_io` + 16 `recovery` + 6 `startup`; 11 file-symlink test
+  bodies skipped locally (non-admin, Windows error 1314; they fail instead of
+  skipping in CI; not counted as verified); junction retarget, hard-link and
+  the single `ReplaceFileW` preservation test
+  (`windows_replace_preserves_hidden_ads_acl_and_creation_time`)
+  passed; `test-recovery-e2e.bat` 8/8.
+- Live file-dialog checks in isolated configs: picker when the RustyFiles hook
+  is enabled (Open EN/RU, Save As EN, overwrite prompt, existing file
+  selection, Cancel/focus, Unicode+spaces, recovery during an open dialog) and
+  the standard Windows dialog when disabled (`RUSTYFILES_WINDOWS_DIALOG=1`,
+  `RUSTYFILES_DIALOG_OFF=1`); isolated env group opens a picker-only RustyFiles
+  process using the isolated config without touching normal sessions.
+- Isolated RustyFiles stand: public 0.1.0 install via HTTPS entry; local
+  manifest update simulation 0.1.0 → 0.1.1 using the local ZIP preserved
+  settings and recovery; Remove with unsaved text; standalone 0.1.1 restore,
+  Unicode/space save and `look.json` live follow.
+- Upstream audit at `gelenmedya/rustyfiles` `fc23e843`: `docs/addons.md` and
+  `addons.json` unchanged; no mandatory adaptation; `prepare-addon-entry.ps1`
+  rewrite offline-tested (93 PASS / 0 FAIL, 7 scenarios, PS 5.1 + 7.7.1).
+- Public CI on this commit and the tag-triggered release (both jobs, 4 assets
+  by `github-actions[bot]`) must be green before this PR is opened; confirm
+  the file-symlink tests ran there.
+
+### Not tried
+
+- A real public 0.1.0 → 0.1.1 update through two public releases (only local
+  simulations); version-to-version update verification after release.
+- Full interactive `test-addon-lifecycle.bat` owner-click flow (automation
+  covered equivalent steps).
+- RustyFiles hook available but its helper unavailable (source-verified DLL
+  fallback); an injected COM failure dialog; standard Windows dialog
+  Unicode/spaces path separately.
+- DPI 125%/150% display scaling, physical Cyrillic/IME keyboard, every
+  RustyFiles appearance control individually, forced GPU failure/old Windows
+  fallback, ARM64.
+- Binaries are not code-signed.
+```
+
+**Checklist for the 0.1.1 catalog update (not done yet):**
+- [x] Version 0.1.1 in `Cargo.toml`, `Cargo.lock` root and `assets/windows/rustypad.rc`; COM dialogs/picker, save safety and review fixes committed locally on `main`; tests updated (`cargo test` reports 138 passed; 127 tests actually executed = 81 unit + 24 `file_io` + 16 `recovery` + 6 `startup`; 11 symlink bodies skipped locally); independent review round 1 and round 2 **APPROVE WITH FIXES** (no BLOCKER/HIGH), findings addressed, final delta re-review confirmed.
+- [x] `scripts/prepare-addon-entry.ps1` rewritten to replace the existing entry in place; offline-tested 93/0 (7 scenarios, PS 5.1 + 7.7.1).
+- [x] `docs/ADDON_SUBMISSION.md` 0.1.1 draft with VirusTotal placeholder; `OWNER_GUIDE.md` Russian steps drafted.
+- [ ] Owner pushes `main`; CI green on the pushed commit (confirm the file-symlink tests run instead of skipping).
+- [ ] Owner pushes tag `v0.1.1`; verify the tag-triggered workflow (both jobs, 4 assets by `github-actions[bot]`, title "rustypad 0.1.1", `release-metadata.json` hash/size).
+- [ ] Owner uploads the published ZIP to VirusTotal and supplies the new link; real network run of `prepare-addon-entry.ps1` against the public release; inspect replaced entry/patch and `git apply --check` against latest upstream `main`.
+- [ ] Rerun upstream `cargo test -p rf-app --lib addons_page --locked` (+ `who_made_an_addon`) with the updated entry in a separate clone.
+- [ ] Replace `<CI_RUN_URL>`, `<RELEASE_RUN_URL>`, SHA-256/size and `<VIRUSTOTAL_SCAN_URL>` in the draft; submit PR titled `rustypad in the add-on list is 0.1.1` changing only `addons.json`.
+- [ ] After release, verify a real public 0.1.0 → 0.1.1 update in an isolated stand.
+
+## PR title (historical 0.1.0, merged as PR #7018)
 
 ```text
 rustypad joins the add-on list
@@ -276,14 +460,17 @@ Tested on Windows 11 Pro x64 (NT 10.0.26300) with real GPU (NVIDIA RTX 3060):
 - Not code-signed (unsigned binaries).
 ```
 
-## Catalog entry and minimal patch (historical 0.1.0 artifacts)
+## Catalog entry and minimal patch (historical 0.1.0 artifacts — stale for 0.1.1)
 
-Final deliverables were generated by the script into gitignored `dist\` and were
-**not committed**; the authoritative copies live on the owner's machine. The
-patch below was merged by PR #7018 (merge commit `c4f5c954`); the maintainer
-then reformatted only whitespace/apostrophes in `471d0a4c`. Current upstream
-`main` `b7be8850` has `rustypad` at index 23 of 25 entries (last `dockplay`).
-For the next version the existing entry must be replaced, not appended:
+Final 0.1.0 deliverables were generated by the script into gitignored `dist\`
+and were **not committed**; the authoritative copies live on the owner's
+machine. The patch below was merged by PR #7018 (merge commit `c4f5c954`); the
+maintainer then reformatted only whitespace/apostrophes in `471d0a4c`. Current
+upstream `main` `fc23e843`/`b7be8850` has `rustypad` at index 23 of 25 entries
+(last `dockplay`). **These 0.1.0 artifacts are stale for 0.1.1 and must not be
+reused**; for 0.1.1 the existing entry is replaced in place by the rewritten
+`prepare-addon-entry.ps1` (offline-tested; real release pending). The
+following records the historical 0.1.0 generation:
 
 - `scripts\prepare-addon-entry.ps1` (fixed in `0635357` for CRLF safety and
   ZIP/MZ checks, and in `073a5c4` for single backslashes in `description`/
@@ -361,28 +548,14 @@ For the next version the existing entry must be replaced, not appended:
       2026-12-27T21:05:44Z; entry reformatted only in `471d0a4c`; listed as
       experimental.
 
-## Checklist for the next catalog update (0.2.0, in progress; not released)
+## Checklist for the 0.1.1 catalog update
 
-- [x] Implement the dialog/save fixes in the working tree (COM
-      `IFileOpenDialog`/`IFileSaveDialog` dialogs and symlink-aware/
-      `ReplaceFileW` saves; 2026-12-28, uncommitted on base HEAD `d674dd6`).
-- [ ] Run the 8 file-symlink tests on a symlink-capable machine/CI (Developer
-      Mode or elevated; skipped locally with Windows error 1314); manual checks;
-      commit the working tree (automated `check.bat` passed 2026-12-28 with 128
-      tests; reviewer APPROVE, no BLOCKER/HIGH/MEDIUM).
-- [ ] Bump version, commit on `main`, tag `vX.Y.Z`; let tag-triggered
-      `release.yml` build/publish the new ZIP and assets.
-- [ ] Update `scripts\prepare-addon-entry.ps1` to replace the existing entry
-      (it currently appends); rerun against current upstream `main`.
-- [ ] Build new ZIP with the dialog/save fixes; run automated tests, review and
-      manual checks.
-- [ ] Include a new VirusTotal scan link for the new ZIP in the PR; PR title in
-      `docs/addons.md` style (e.g. "rustypad in the add-on list is 0.2.0");
-      change only `addons.json`; rerun upstream catalog tests.
-- [ ] Verify a real version-to-version update from 0.1.0 to the new public
-      release in an isolated stand.
+The actionable 0.1.1 checklist is in "0.1.1 catalog update (pending)" above.
+The formerly planned 0.2.0 dialog/save-safety work was moved into the 0.1.1
+release candidate (not 0.2.0); 0.2.0 "Everyday comfort" features remain
+planned only.
 
-## Appendix — generated catalog entry (reference)
+## Appendix — generated 0.1.0 catalog entry (historical reference; do not reuse)
 
 Entry values as generated into `dist\addons.json.new` / `dist\addons-entry.json`
 (both local/gitignored and not committed). JSON whitespace and `\u0027`
