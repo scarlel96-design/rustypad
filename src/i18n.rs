@@ -916,7 +916,7 @@ mod tests {
             recovery_message(Language::Ko, Some(name)),
         ] {
             assert!(message.contains(name));
-            assert!(contains_hangul(&message));
+            assert!(contains_hangul(&message.replace(name, "")));
         }
         assert_eq!(cursor_label(Language::Ko, 3, 7), "줄 3, 열 7");
         assert_eq!(text(Language::Ko, Key::MenuFile), "파일");
@@ -957,7 +957,9 @@ mod tests {
         ];
         for error in read_errors {
             let message = read_error_message(Language::Ko, &error);
-            assert!(contains_hangul(&message));
+            assert!(contains_hangul(
+                &message.replace(path.to_str().unwrap(), "")
+            ));
             assert!(message.contains(path.to_str().unwrap()));
             match error {
                 ReadFileError::TooLarge { size, .. } => {
@@ -996,7 +998,10 @@ mod tests {
         ];
         for error in save_errors {
             let message = save_error_message(Language::Ko, &error);
-            assert!(contains_hangul(&message));
+            let translated = message
+                .replace(path.to_str().unwrap(), "")
+                .replace(temp.to_str().unwrap(), "");
+            assert!(contains_hangul(&translated));
             assert!(message.contains(path.to_str().unwrap()));
             match error {
                 SaveError::ReplaceRemoveFailed { .. } => {
