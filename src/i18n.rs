@@ -19,6 +19,15 @@ pub enum Language {
 }
 
 impl Language {
+    /// Canonical locale code used by the editor component's bundled catalog.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::En => "en",
+            Self::Ru => "ru",
+            Self::Ko => "ko",
+        }
+    }
+
     /// Parses a language code (`ru`, `ru-RU`, `en`, `en-US`, `ko`, `ko-KR`, ...).
     /// Returns `None` for codes this build does not translate, so callers
     /// fall back to English.
@@ -888,6 +897,10 @@ mod tests {
             assert_eq!(Language::from_code(code), Some(Language::Ko));
             assert_eq!(resolve_language(Some(code), Language::En), Language::Ko);
         }
+        for language in [Language::En, Language::Ru, Language::Ko] {
+            assert_eq!(Language::from_code(language.code()), Some(language));
+        }
+        assert_eq!(Language::Ko.code(), "ko");
         assert_eq!(language_from_windows_langid(0x0412), Language::Ko);
         assert_eq!(language_from_windows_langid(0x0419), Language::Ru);
         assert_eq!(language_from_windows_langid(0x0409), Language::En);

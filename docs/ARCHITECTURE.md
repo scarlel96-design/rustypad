@@ -201,7 +201,9 @@ no independent brand colour is hard-coded in the chrome.
 
 ### Localization (`i18n.rs`)
 
-All fixed UI strings are `Key` variants with English, Russian, and Korean arms.
+All fixed UI strings are `Key` variants with English, Russian, and Korean arms. The resolved locale is
+synchronized with GPUI Component on startup and on language changes so its
+bundled editor context menus follow the same interface language.
 `resolve_language(code, system)` treats `None`/`system` as Windows UI language,
 maps `en*`/`ru*`/`ko*` prefixes to supported languages, and returns English for any
 unsupported language. File errors are formatted in `read_error_message` /

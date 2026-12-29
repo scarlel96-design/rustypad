@@ -387,10 +387,14 @@ impl Editor {
         }
         let font_changed = next.font != self.appearance.font;
         self.appearance = next;
-        self.language = i18n::resolve_language(
+        let language = i18n::resolve_language(
             self.appearance.language_request.as_deref(),
             i18n::system_language(),
         );
+        if self.language != language {
+            self.language = language;
+            gpui_component::set_locale(language.code());
+        }
         if font_changed {
             self.fonts = theme::resolve_fonts(cx, Some(&self.appearance.font));
         }
@@ -2403,6 +2407,8 @@ pub fn run() {
             appearance.language_request.as_deref(),
             i18n::system_language(),
         );
+        // Keep the embedded editor context menu in the same language.
+        gpui_component::set_locale(language.code());
         let palette = Palette::new(&appearance, false, false);
         theme::apply_component_theme(cx, &palette, &fonts);
         cx.bind_keys(bindings());

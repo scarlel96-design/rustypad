@@ -76,7 +76,7 @@ The release ZIP contains exactly `rustypad.exe`, `README.md`, `LICENSE` and `THI
 | **Recovery** | Local snapshots of unsaved text survive forced termination, add-on updates and removal |
 | **Appearance** | Live rustyfiles `look.json` following: themes, semantic palette, accent, font, text scaling, language, materials and HyperGlass values |
 | **Materials** | Solid, Mica, Mica Alt, Acrylic (Windows DWM) and HyperGlass through rustyfiles' `rf-glass`, with Acrylic/Solid fallbacks |
-| **Languages** | English, Russian, and Korean, switched live from rustyfiles; English fallback; document text is never translated |
+| **Languages** | English, Russian, and Korean, switched live from rustyfiles (including editor context menus); English fallback; document text is never translated |
 | **Quiet** | No Electron/WebView, no accounts, no telemetry, no ads, no background network calls, no registry writes, no self-updater |
 
 ### Appearance
