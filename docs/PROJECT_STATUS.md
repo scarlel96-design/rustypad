@@ -518,10 +518,10 @@ The 0.1.0 release facts below are historical and unchanged by the 0.1.1 work.
 - Fonts/scaling: UI font from `look.json` with installed fallback, separate
   mono editor font, `text_percent` 87/93/100/112/125 scaling with measured
   localized menus and scaled dialogs/status/buttons.
-- Localization (`src/i18n.rs`): all fixed UI strings in English and Russian,
+- Localization (`src/i18n.rs`): all fixed UI strings in English, Russian, and Korean,
   English fallback for other languages, localized file errors and native dialog
   labels, live switching without restart/document loss; recovery failure
-  strings EN+RU (`RecoveryStatusFailed`, `RecoveryCleanupFailed`,
+  strings EN+RU+KO (`RecoveryStatusFailed`, `RecoveryCleanupFailed`,
   `RecoveryRestoreFailed`, `RecoveryDiscardFailed`, `RecoveryCloseWarning`).
 - CLI (`src/cli.rs`): `--theme system|light|dark|black`, `--lang <code|system>`,
   `--open <path>`, `--`, file path, spaces/Unicode/Cyrillic/relative paths,

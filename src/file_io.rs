@@ -686,7 +686,7 @@ fn is_symlink_loop_error(error: &io::Error) -> bool {
 
 /// Formats a path for user-facing messages without the `\\?\` verbatim
 /// prefix that `canonicalize` adds on Windows.
-fn display_path(path: &Path) -> String {
+pub(crate) fn display_path(path: &Path) -> String {
     let text = path.display().to_string();
     if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
         return format!(r"\\{rest}");

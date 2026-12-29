@@ -11,7 +11,7 @@
 //! - [`look`] parses, resolves and watches RustyFiles' `look.json`.
 //! - [`theme`] resolves appearance priority and maps palettes into GPUI.
 //! - [`materials`] applies real Windows materials and HyperGlass (`rf-glass`).
-//! - [`i18n`] holds every user-visible string (English and Russian).
+//! - [`i18n`] holds every user-visible string (English, Russian, and Korean).
 //! - [`recovery`] keeps local snapshots of unsaved text against forced exits.
 //! - [`assets`] embeds the application icon and interface icons.
 //! - [`app`] is the GPUI window, editor workflow, menus, and dialogs.

@@ -48,7 +48,7 @@ pub struct StartupOptions {
     pub path: Option<PathBuf>,
     /// A theme requested on the command line. `None` means "no request".
     pub theme: Option<RequestedTheme>,
-    /// The language code passed by RustyFiles or the user (`en`, `ru`,
+    /// The language code passed by RustyFiles or the user (`en`, `ru`, `ko`,
     /// `system`, ...).
     pub lang: Option<String>,
 }

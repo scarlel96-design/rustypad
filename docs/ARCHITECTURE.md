@@ -41,7 +41,7 @@ src/
   theme.rs       Appearance priority, semantic palettes, fonts, component theme
   materials.rs   Real Windows materials + HyperGlass (rf-glass) + fallbacks
   settings.rs    JSON preferences outside the add-on folder
-  i18n.rs        English/Russian strings and localized file errors
+  i18n.rs        English/Russian/Korean strings and localized file errors
   recovery.rs    Local unsaved-text snapshots and restore selection
   assets.rs      Embedded interface SVG icons (AssetSource: file.svg brand mark, window/check icons)
   app.rs         Editor view, menus, dialogs, look/glass polling, rendering
@@ -201,9 +201,9 @@ no independent brand colour is hard-coded in the chrome.
 
 ### Localization (`i18n.rs`)
 
-All fixed UI strings are `Key` variants with English and Russian arms.
+All fixed UI strings are `Key` variants with English, Russian, and Korean arms.
 `resolve_language(code, system)` treats `None`/`system` as Windows UI language,
-maps `en*`/`ru*` prefixes to supported languages, and returns English for any
+maps `en*`/`ru*`/`ko*` prefixes to supported languages, and returns English for any
 unsupported language. File errors are formatted in `read_error_message` /
 `save_error_message`; conflict/unsaved/recovery messages have helpers. Native
 dialog titles and filter labels are localized by the app and passed into

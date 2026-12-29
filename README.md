@@ -76,7 +76,7 @@ The release ZIP contains exactly `rustypad.exe`, `README.md`, `LICENSE` and `THI
 | **Recovery** | Local snapshots of unsaved text survive forced termination, add-on updates and removal |
 | **Appearance** | Live rustyfiles `look.json` following: themes, semantic palette, accent, font, text scaling, language, materials and HyperGlass values |
 | **Materials** | Solid, Mica, Mica Alt, Acrylic (Windows DWM) and HyperGlass through rustyfiles' `rf-glass`, with Acrylic/Solid fallbacks |
-| **Languages** | English and Russian, switched live from rustyfiles; English fallback; document text is never translated |
+| **Languages** | English, Russian, and Korean, switched live from rustyfiles; English fallback; document text is never translated |
 | **Quiet** | No Electron/WebView, no accounts, no telemetry, no ads, no background network calls, no registry writes, no self-updater |
 
 ### Appearance
@@ -104,7 +104,7 @@ rustypad reads [rustyfiles' `look.json`](docs/ARCHITECTURE.md) at startup and wa
 
 - Reading refuses binary files, UTF-16/UTF-32, invalid UTF-8 and files over 16 MB instead of guessing or converting.
 - Before saving, rustypad checks that the file on disk still matches what was opened or last saved. If another program changed or deleted it, you choose Reload from Disk, Overwrite Anyway (where allowed) or Cancel.
-- **Symbolic links and junctions are resolved.** Saving through a link updates the real target and keeps the link intact, including relative links, chains, cross-folder links and dangling links (the target is created when its folder exists). Symlink loops are reported in English and Russian.
+- **Symbolic links and junctions are resolved.** Saving through a link updates the real target and keeps the link intact, including relative links, chains, cross-folder links and dangling links (the target is created when its folder exists). Symlink loops are reported in all supported interface languages.
 - **Existing files on Windows are replaced with `ReplaceFileW`**, preserving creation time, DACL permissions, alternate data streams, hidden and system attributes. New or absent targets use a sibling temporary file and rename.
 - **Retargeted links are conflicts.** If a link now points to another file - even a missing file or directory - rustypad will not write to the new target. Deleting the link or its target is reported as deleted, not retargeted.
 - `ReplaceFileW` errors 2/5/32/33/1175/1176/1177 are mapped explicitly. On 1175-1177 the new text is kept in the temporary file, and the message says honestly what may have happened (with the path shown without the `\\?\` prefix).
